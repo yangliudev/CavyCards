@@ -4,7 +4,7 @@ Handoff notes from the planning session on 2026-12-03/04. Covers what was decide
 
 **Status:**
 - The pack-opening renderer test (section 6) is built and runs correctly on the Android emulator. It still needs a run on a cheap Android phone in a release build, which is what decides React Native vs. Godot.
-- The v1 game logic (pack draw, guarantees, odds, timer, collection, saving) is built and tested, with placeholder numbers (section 4). The pack screen and the collection binder use it; the odds screen and breeding aren't built yet.
+- The v1 game logic (pack draw, guarantees, odds, timer, collection, saving) is built and tested, with placeholder numbers (section 4). The pack screen, the collection binder and the odds screen use it; breeding isn't built yet.
 
 ---
 
@@ -71,12 +71,6 @@ Check these with the user before building them.
 
 **Game logic built so far (2026-12-04).** It lives in `src/game/` as plain TypeScript functions with Jest tests (`npm test`). The pack screen uses it: tearing a pack spends a free pack, the cards come from a real draw, cards the player didn't own get a NEW tag, and the screen shows packs ready (or a countdown) and set progress. "Refill packs" and "Reset save" buttons are there for testing.
 
-**Collection binder (2026-12-04).** The app has two tabs (native tabs), Packs and Binder:
-- **Binder grid:** the set in number order, three cards to a row. Owned cards are face up with their foil frozen at an angle, and duplicates show a "×2" count. Missing cards are dashed empty slots with the same plain pig silhouette for every card, so nothing is given away.
-- **Header:** set progress, a progress bar and the number of spare copies (what breeding will use).
-- **Card view:** tapping an owned card opens it large. It tilts with the phone or a finger, with live foil.
-- **Pack tab:** the pack screen only renders while its tab is showing, because native tabs keep every tab mounted and it animates every frame.
-- **iOS note:** on iOS, native tabs draw over the content, so the pack screen's bottom controls will need adjusting when iOS is picked up.
 - **Pack draw** (`draw-pack.ts`): each of the 5 card slots has its own rarity odds; then a card of that rarity, each equally likely. Rarities the set has no cards of drop out and the rest scale up.
 - **Guarantees** (bad-luck protection): "at least one card of rarity X or better in every N packs in a row". When a run would end without one, that pack's last card is forced to that rarity or better.
 - **Odds** (`odds.ts`): per-slot rarity odds, per-card odds and the chance of a rarity per pack, computed by the same function the draw uses. The odds screen can show them as they are.
@@ -90,6 +84,20 @@ All the numbers are in `src/game/rules.ts` and are **placeholders until decided*
 - Timer: one pack every 12 hours, up to 2 stored. New players start with 2 ready.
 - Cards can repeat within a pack.
 - The set is the 10 placeholder cards from the renderer test.
+
+**Collection binder (2026-12-04).** The app has two tabs (native tabs), Packs and Binder:
+- **Binder grid:** the set in number order, three cards to a row. Owned cards are face up with their foil frozen at an angle, and duplicates show a "×2" count. Missing cards are dashed empty slots with the same plain pig silhouette for every card, so nothing is given away.
+- **Header:** set progress, a progress bar and the number of spare copies (what breeding will use).
+- **Card view:** tapping an owned card opens it large. It tilts with the phone or a finger, with live foil.
+- **Pack tab:** the pack screen only renders while its tab is showing, because native tabs keep every tab mounted and it animates every frame.
+- **iOS note:** on iOS, native tabs draw over the content, so the pack screen's bottom controls will need adjusting when iOS is picked up.
+
+**Odds screen (2026-12-04).** Opened from "Pack odds ›" under the pack status on the pack screen. Everything on it comes from the same functions the draw uses:
+- the chance of at least one card of each rarity per pack, and which rarity has which finish
+- a table of rarity odds for each card position in the pack (cards 1–3 shown together because their odds are the same)
+- each guarantee, and how many packs away the player's next one is
+- every card's chance per pack, with cards the player hasn't found left unnamed, as in the binder
+- how the free-pack timer works
 
 **Version 2:** accounts and trading on Supabase. Pack openings then happen on the server so players can't edit their save to get cards.
 

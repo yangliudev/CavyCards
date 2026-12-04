@@ -1,16 +1,17 @@
 import { Canvas, Group, useClock, vec } from '@shopify/react-native-skia';
-import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CloseButton } from '@/components/close-button';
 import { CARD_ASPECT, formatCardNumber, useCardFonts } from '@/features/cards/card-face';
 import { CardView, type Tilt } from '@/features/cards/card-view';
 import type { CardDef } from '@/features/cards/types';
 import { useCardArt } from '@/features/cards/use-card-art';
 import { useDeviceTilt } from '@/features/cards/use-device-tilt';
+import { rarityPips } from '@/features/odds/format';
 import { copiesOf } from '@/game/collection';
 import { GAME_RULES } from '@/game/rules';
 import { useGameStore } from '@/game/store';
@@ -39,14 +40,7 @@ export function CardDetailScreen({ cardId }: { cardId: string }) {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 20 }]}>
-      <Pressable
-        onPress={() => router.back()}
-        hitSlop={12}
-        style={styles.close}
-        accessibilityRole="button"
-        accessibilityLabel="Close">
-        <Text style={styles.closeText}>Close</Text>
-      </Pressable>
+      <CloseButton />
 
       {card && copies > 0 ? (
         <>
@@ -61,7 +55,7 @@ export function CardDetailScreen({ cardId }: { cardId: string }) {
               {card.subtitle} · {formatCardNumber(card.number)}
             </Text>
             <Text style={styles.detail}>
-              {'●'.repeat(card.rarity) + '○'.repeat(4 - card.rarity)}
+              {rarityPips(card.rarity)}
               {FINISH_LABEL[card.finish] ? ` · ${FINISH_LABEL[card.finish]}` : ''} ·{' '}
               {copies === 1 ? '1 copy' : `${copies} copies`}
             </Text>
@@ -137,17 +131,6 @@ function TiltingCard({ card, width, height }: { card: CardDef; width: number; he
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fdf3e7' },
-  close: {
-    alignSelf: 'flex-start',
-    marginLeft: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.7)',
-    borderWidth: 1,
-    borderColor: '#e2c8b0',
-  },
-  closeText: { color: '#5a3b2e', fontSize: 14, fontWeight: '600' },
   stage: { flex: 1 },
   info: { alignItems: 'center', gap: 4, paddingHorizontal: 24 },
   name: { color: '#4a3128', fontSize: 24, fontWeight: '700' },

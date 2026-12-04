@@ -8,18 +8,22 @@ export const unstable_settings = {
   anchor: '(tabs)',
 };
 
+const BACKGROUND = '#fdf3e7';
+
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false }}>
+      {/* The app's cream behind every screen, so opening and closing modals never flashes white. */}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: BACKGROUND } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="card/[id]" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="odds" options={{ presentation: 'modal' }} />
       </Stack>
     </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, backgroundColor: BACKGROUND },
 });

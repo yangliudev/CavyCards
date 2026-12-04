@@ -1,4 +1,5 @@
 import { Canvas, Circle, Fill, Group, LinearGradient, RadialGradient, useClock, vec } from '@shopify/react-native-skia';
+import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -311,10 +312,15 @@ export function PackOpeningScreen() {
         </Canvas>
       </GestureDetector>
 
-      <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="none">
+      <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
         <FrameStats tiltSource={tiltSource} />
         {(uiPhase === Phase.Sealed || uiPhase === Phase.Done) && (
-          <View style={styles.status}>
+          <Pressable
+            style={styles.status}
+            onPress={() => router.push('/odds')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityHint="Shows the pack odds">
             <Text style={styles.statusStrong}>
               {uiPhase === Phase.Done
                 ? newCardsLabel(pack?.newCardIds.length ?? 0)
@@ -325,7 +331,8 @@ export function PackOpeningScreen() {
             <Text style={styles.statusText}>
               {progress.owned} / {progress.total} collected
             </Text>
-          </View>
+            <Text style={styles.statusLink}>Pack odds ›</Text>
+          </Pressable>
         )}
       </View>
 
@@ -410,6 +417,7 @@ const styles = StyleSheet.create({
   status: { alignItems: 'flex-end' },
   statusStrong: { color: '#5a3b2e', fontSize: 13, fontWeight: '700' },
   statusText: { color: '#8a6f5c', fontSize: 12, fontWeight: '500' },
+  statusLink: { color: '#c0603f', fontSize: 12, fontWeight: '700', marginTop: 2 },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', gap: 12 },
   hint: { color: '#8a6f5c', fontSize: 15, fontWeight: '500', textAlign: 'center', paddingHorizontal: 24 },
   button: { backgroundColor: '#e8a07e', paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999 },
