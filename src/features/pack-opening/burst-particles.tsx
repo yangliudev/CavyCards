@@ -11,7 +11,7 @@ import {
 import { useMemo } from 'react';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 
-import { seededRandom } from '@/features/cards/color';
+import { seededRandom } from '@/game/random';
 
 import { clamp01 } from './motion';
 

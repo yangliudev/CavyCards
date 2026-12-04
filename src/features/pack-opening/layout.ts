@@ -1,6 +1,5 @@
 import { CARD_ASPECT } from '@/features/cards/card-face';
-
-import { PACK_SIZE } from './sample-pack';
+import { PACK_SIZE } from '@/game/rules';
 
 /**
  * Screen positions for every stage of the opening. Plain numbers so worklets
@@ -29,8 +28,8 @@ export interface PackLayout {
 
 /** Space reserved above the tray for the stats pill. */
 const TOP_BAR = 48;
-/** Space reserved at the bottom for the hint and the test toggles. */
-const BOTTOM_BAR = 136;
+/** Space reserved at the bottom for the hint, the test toggles and the save buttons. */
+const BOTTOM_BAR = 168;
 const MARGIN = 12;
 const TRAY_GAP = 8;
 const SPREAD_GAP = 12;

@@ -4,7 +4,9 @@ import {
   Image,
   MipmapMode,
   Rect,
+  RoundedRect,
   Shader,
+  Text,
   vec,
   type SkImage,
 } from '@shopify/react-native-skia';
@@ -37,6 +39,27 @@ interface CardViewProps {
   clock: SharedValue<number>;
   /** 1 while the front faces the viewer, 0 while the back does. */
   frontVisible: SharedValue<number>;
+  /** Show a NEW tag on the front: the player didn't own this card before. */
+  isNew?: boolean;
+}
+
+const NEW_TAG = { fill: '#e2577a', text: '#ffffff' } as const;
+
+/** A small pill over the art window's top-left corner. */
+function NewTag({ width, fonts }: { width: number; fonts: CardFonts }) {
+  const g = cardGeometry(width);
+  const label = 'NEW';
+  const textW = fonts.badge.measureText(label).width;
+  const h = width * 0.085;
+  const w = textW + h * 0.9;
+  const x = g.artX + width * 0.025;
+  const y = g.artY + width * 0.025;
+  return (
+    <>
+      <RoundedRect x={x} y={y} width={w} height={h} r={h / 2} color={NEW_TAG.fill} />
+      <Text x={x + (w - textW) / 2} y={y + h * 0.72} text={label} font={fonts.badge} color={NEW_TAG.text} />
+    </>
+  );
 }
 
 /**
@@ -54,6 +77,7 @@ export function CardView({
   tilt,
   clock,
   frontVisible,
+  isNew = false,
 }: CardViewProps) {
   const g = cardGeometry(width);
   const w = g.width;
@@ -107,6 +131,7 @@ export function CardView({
             <Shader source={getHoloEffect()} uniforms={holoUniforms} />
           </Rect>
         )}
+        {isNew && <NewTag width={width} fonts={fonts} />}
       </Group>
     </>
   );

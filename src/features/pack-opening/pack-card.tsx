@@ -38,6 +38,8 @@ interface PackCardProps {
   deviceTilt: SharedValue<Tilt>;
   dragTilt: SharedValue<Tilt>;
   clock: SharedValue<number>;
+  /** The player didn't own this card before this pack. */
+  isNew: boolean;
 }
 
 export function PackCard({
@@ -55,6 +57,7 @@ export function PackCard({
   deviceTilt,
   dragTilt,
   clock,
+  isNew,
 }: PackCardProps) {
   const g = cardGeometry(L.cardW);
   const center = vec(g.width / 2, g.height / 2);
@@ -145,6 +148,7 @@ export function PackCard({
           tilt={tilt}
           clock={clock}
           frontVisible={frontVisible}
+          isNew={isNew}
         />
       </Group>
     </>

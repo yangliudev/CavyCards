@@ -27,6 +27,8 @@ export interface CardFonts {
   small: SkFont;
   tiny: SkFont;
   brand: SkFont;
+  /** Labels drawn over a card, like the NEW tag. */
+  badge: SkFont;
 }
 
 const FONT_FAMILY = Platform.select({ ios: 'Helvetica Neue', default: 'sans-serif' });
@@ -39,6 +41,7 @@ export function useCardFonts(width: number): CardFonts {
       small: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.048, fontWeight: 'normal' }),
       tiny: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.04, fontWeight: 'normal' }),
       brand: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.072, fontWeight: 'bold' }),
+      badge: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.05, fontWeight: 'bold' }),
     }),
     [width],
   );

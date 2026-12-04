@@ -2,7 +2,9 @@
 
 Handoff notes from the planning session on 2026-12-03/04. Covers what was decided, what was only proposed, what the research found, and what to do first.
 
-**Status:** The pack-opening renderer test (section 6) is built and runs correctly on the Android emulator. It still needs a run on a cheap Android phone in a release build, which is what decides React Native vs. Godot.
+**Status:**
+- The pack-opening renderer test (section 6) is built and runs correctly on the Android emulator. It still needs a run on a cheap Android phone in a release build, which is what decides React Native vs. Godot.
+- The v1 game logic (pack draw, guarantees, odds, timer, collection, saving) is built and tested, with placeholder numbers (section 4). The pack screen uses it; there's no binder or odds screen yet.
 
 ---
 
@@ -67,6 +69,21 @@ Check these with the user before building them.
 5. Breeding duplicates into baby cards
 6. Odds screen
 
+**Game logic built so far (2026-12-04).** It lives in `src/game/` as plain TypeScript functions with Jest tests (`npm test`). The pack screen uses it: tearing a pack spends a free pack, the cards come from a real draw, cards the player didn't own get a NEW tag, and the screen shows packs ready (or a countdown) and set progress. "Refill packs" and "Reset save" buttons are there for testing.
+- **Pack draw** (`draw-pack.ts`): each of the 5 card slots has its own rarity odds; then a card of that rarity, each equally likely. Rarities the set has no cards of drop out and the rest scale up.
+- **Guarantees** (bad-luck protection): "at least one card of rarity X or better in every N packs in a row". When a run would end without one, that pack's last card is forced to that rarity or better.
+- **Odds** (`odds.ts`): per-slot rarity odds, per-card odds and the chance of a rarity per pack, computed by the same function the draw uses. The odds screen can show them as they are.
+- **Pack timer** (`pack-timer.ts`): worked out from saved timestamps. Packs stop piling up at the cap. If the device clock goes back, the pack being earned restarts.
+- **Collection** (`collection.ts`): copies per card, new-card detection, set progress.
+- **Saved game** (`store.ts`): a zustand store saved on the device with `expo-sqlite/kv-store`. It loads before the first render.
+
+All the numbers are in `src/game/rules.ts` and are **placeholders until decided**:
+- Slot odds: slots 1–3 are 80% rarity 1 and 20% rarity 2. Slot 4 is 70/25/5% for rarities 2/3/4. Slot 5 is 50/38/12%.
+- Guarantees: rarity 3+ within every 3 packs, rarity 4 within every 15.
+- Timer: one pack every 12 hours, up to 2 stored. New players start with 2 ready.
+- Cards can repeat within a pack.
+- The set is the 10 placeholder cards from the renderer test.
+
 **Version 2:** accounts and trading on Supabase. Pack openings then happen on the server so players can't edit their save to get cards.
 
 **Version 3:** Cavy Show mode.
@@ -82,7 +99,7 @@ To add (always with `npx expo install`, and check docs for SDK 58 first, as AGEN
 | Drawing cards, pigs, holo shader | `@shopify/react-native-skia` |
 | Tilt input for holo effect | `expo-sensors` |
 | Ready-made holo card (Skia + Reanimated + Gesture Handler + expo-sensors) | `@0610studio/expo-holographic-card` (evaluate it, or use it as a reference) |
-| Game state / saving on the device | `zustand` + `react-native-mmkv` |
+| Game state / saving on the device | `zustand` + `expo-sqlite/kv-store` (chosen over `react-native-mmkv`: it's an Expo module, it's in Expo Go, and it has synchronous reads) |
 | Local reminders | `expo-notifications` |
 | In-app purchases (later) | RevenueCat (`react-native-purchases`) |
 | Reward ads (later) | `react-native-google-mobile-ads` |
@@ -102,7 +119,7 @@ Build **one pack-opening animation with tilting holographic cards** in Skia and 
 
 ### Built so far (2026-12-04)
 
-The home screen is the test: tear a pack, reveal five cards (three plain, one gold frame, one holo, rigged so every pack has each finish), then all five in a spread. Code is in `src/features/cards/` and `src/features/pack-opening/`. The cards, names and art are placeholders, not set or art-direction decisions.
+The home screen is the test: tear a pack, reveal five cards, then all five in a spread. Code is in `src/features/cards/` and `src/features/pack-opening/`. The cards, names and art are placeholders, not set or art-direction decisions. Packs were first rigged to hold one gold frame and one holo each; since the game logic was connected they come from real draws, so use **All holo** for the worst case and **Refill packs** to keep opening.
 
 Technical decisions made while building it:
 - **Tilt input:** Reanimated's `useAnimatedSensor` (gravity sensor, accelerometer fallback for phones without a gyroscope), not `expo-sensors`, so readings never cross the JS thread.

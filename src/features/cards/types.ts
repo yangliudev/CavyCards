@@ -22,6 +22,9 @@ export type CoatPattern =
 /** Card finish. Rarity comes from finishes, not from costlier art. */
 export type Finish = 'plain' | 'goldFrame' | 'holo';
 
+/** Rarity tier, shown as 1–4 pips. Higher is rarer. */
+export type Rarity = 1 | 2 | 3 | 4;
+
 export interface PigLook {
   breed: Breed;
   pattern: CoatPattern;
@@ -45,7 +48,6 @@ export interface CardDef {
   look: PigLook;
   /** Art window background gradient, top to bottom. */
   background: [string, string];
-  /** 1–4 pips. */
-  rarity: 1 | 2 | 3 | 4;
+  rarity: Rarity;
   finish: Finish;
 }

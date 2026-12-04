@@ -10,7 +10,9 @@ import {
 } from '@shopify/react-native-skia';
 import { useMemo } from 'react';
 
-import { seededRandom, shade } from './color';
+import { seededRandom } from '@/game/random';
+
+import { shade } from './color';
 import type { PigLook } from './types';
 
 /**
