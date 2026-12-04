@@ -6,7 +6,7 @@ import type { CardSet } from '../card-set';
  */
 export const PLACEHOLDER_SET: CardSet = {
   id: 'placeholder',
-  name: 'Placeholder',
+  name: 'Placeholder set',
   cards: [
     {
       id: 'biscuit',

@@ -1,4 +1,4 @@
-import { addCards, copiesOf, newCardIds, progressInSet } from '../collection';
+import { addCards, copiesOf, newCardIds, progressInSet, spareCopies } from '../collection';
 import { newGame, openPack, type GameState } from '../game-state';
 import { seededRandom } from '../random';
 import { GAME_RULES } from '../rules';
@@ -21,6 +21,11 @@ describe('collection', () => {
   it('tracks set progress by distinct cards', () => {
     const collection = addCards({}, [biscuit, biscuit, oreo]);
     expect(progressInSet(collection, rules.set)).toEqual({ owned: 2, total: rules.set.cards.length });
+  });
+
+  it('counts spare copies beyond the first of each card', () => {
+    expect(spareCopies({})).toBe(0);
+    expect(spareCopies(addCards({}, [biscuit, biscuit, biscuit, oreo]))).toBe(2);
   });
 });
 

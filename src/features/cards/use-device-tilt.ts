@@ -7,7 +7,7 @@ import {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import type { Tilt } from '@/features/cards/card-view';
+import type { Tilt } from './card-view';
 
 export const TiltSource = { None: 0, Gravity: 1, Accelerometer: 2, AutoSway: 3 } as const;
 

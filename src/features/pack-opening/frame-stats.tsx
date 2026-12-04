@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { TiltSource } from './use-device-tilt';
+import { TiltSource } from '@/features/cards/use-device-tilt';
 
 interface Stats {
   fps: number;

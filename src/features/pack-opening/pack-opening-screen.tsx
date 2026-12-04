@@ -18,6 +18,7 @@ import { useCardFonts } from '@/features/cards/card-face';
 import type { Tilt } from '@/features/cards/card-view';
 import type { CardDef } from '@/features/cards/types';
 import { useCardArt } from '@/features/cards/use-card-art';
+import { useDeviceTilt } from '@/features/cards/use-device-tilt';
 import { progressInSet } from '@/game/collection';
 import type { OpenedPack } from '@/game/game-state';
 import { GAME_RULES, PACK_SIZE } from '@/game/rules';
@@ -30,7 +31,6 @@ import { computeLayout } from './layout';
 import { clamp, clamp01 } from './motion';
 import { PackCard } from './pack-card';
 import { SealedPack, TEAR_LINE } from './sealed-pack';
-import { useDeviceTilt } from './use-device-tilt';
 
 const Phase = { Sealed: 0, Opening: 1, Revealing: 2, Done: 3 } as const;
 type PhaseValue = (typeof Phase)[keyof typeof Phase];
@@ -71,16 +71,16 @@ const NO_CARDS: CardDef[] = [];
  * supply changes or a test toggle changes.
  */
 export function PackOpeningScreen() {
-  // Measure the root view: on Android edge-to-edge the window size leaves out
-  // the navigation bar, but this screen draws behind it.
+  // Measure the root view rather than trust the window size: the tab bar takes
+  // part of the screen, and on Android the window size can leave out the
+  // navigation bar.
   const windowSize = useWindowDimensions();
   const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
   const { width, height } = measured ?? windowSize;
+  // Only the top inset: on Android the tab bar keeps the screen clear of the
+  // bottom edge. (On iOS native tabs overlay the content; handle that with iOS.)
   const insets = useSafeAreaInsets();
-  const layout = useMemo(
-    () => computeLayout(width, height, insets.top, insets.bottom),
-    [width, height, insets.top, insets.bottom],
-  );
+  const layout = useMemo(() => computeLayout(width, height, insets.top, 0), [width, height, insets.top]);
   const fonts = useCardFonts(layout.cardW);
 
   // The pack on stage once it's torn open; null while it's still sealed.
@@ -329,7 +329,7 @@ export function PackOpeningScreen() {
         )}
       </View>
 
-      <View style={[styles.bottom, { paddingBottom: insets.bottom + 10 }]} pointerEvents="box-none">
+      <View style={[styles.bottom, { paddingBottom: 10 }]} pointerEvents="box-none">
         {uiPhase === Phase.Done ? (
           <Pressable style={styles.button} onPress={resetStage}>
             <Text style={styles.buttonText}>{supply.ready > 0 ? 'Open another pack' : 'Done'}</Text>

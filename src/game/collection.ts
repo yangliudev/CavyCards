@@ -29,3 +29,10 @@ export function progressInSet(collection: Collection, set: CardSet): { owned: nu
   const owned = set.cards.filter((card) => copiesOf(collection, card.id) > 0).length;
   return { owned, total: set.cards.length };
 }
+
+/** Copies beyond the first of each card: the duplicates breeding will use. */
+export function spareCopies(collection: Collection): number {
+  let spares = 0;
+  for (const copies of Object.values(collection)) spares += Math.max(0, copies - 1);
+  return spares;
+}

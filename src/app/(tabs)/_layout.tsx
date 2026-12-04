@@ -1,0 +1,27 @@
+import { NativeTabs } from 'expo-router/native-tabs';
+
+const COLORS = {
+  bar: '#fdf3e7',
+  indicator: '#f6dcc8',
+  idle: '#a88d78',
+  active: '#5a3b2e',
+};
+
+export default function TabsLayout() {
+  return (
+    <NativeTabs
+      backgroundColor={COLORS.bar}
+      indicatorColor={COLORS.indicator}
+      iconColor={{ default: COLORS.idle, selected: COLORS.active }}
+      labelStyle={{ default: { color: COLORS.idle }, selected: { color: COLORS.active } }}>
+      <NativeTabs.Trigger name="index">
+        <NativeTabs.Trigger.Label>Packs</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="rectangle.stack.fill" md="style" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="binder">
+        <NativeTabs.Trigger.Label>Binder</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="book.closed.fill" md="collections_bookmark" />
+      </NativeTabs.Trigger>
+    </NativeTabs>
+  );
+}

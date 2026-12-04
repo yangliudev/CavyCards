@@ -47,6 +47,11 @@ export function useCardFonts(width: number): CardFonts {
   );
 }
 
+/** A card's number within its set, as printed on it: "No. 012". */
+export function formatCardNumber(n: number): string {
+  return `No. ${String(n).padStart(3, '0')}`;
+}
+
 /** Geometry shared by the face, the gold sheen and the holo overlay. */
 export function cardGeometry(width: number) {
   const height = width * CARD_ASPECT;
@@ -129,7 +134,7 @@ export function CardFace({ card, width, fonts }: { card: CardDef; width: number;
       <Text
         x={g.pad + width * 0.01}
         y={bottomY}
-        text={`No. ${String(card.number).padStart(3, '0')}`}
+        text={formatCardNumber(card.number)}
         font={fonts.tiny}
         color="#a48b78"
       />
