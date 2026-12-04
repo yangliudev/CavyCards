@@ -1,0 +1,195 @@
+import {
+  Circle,
+  Group,
+  LinearGradient,
+  matchFont,
+  Oval,
+  Path,
+  Rect,
+  RoundedRect,
+  Skia,
+  Text,
+  vec,
+  type SkFont,
+} from '@shopify/react-native-skia';
+import { useMemo } from 'react';
+import { Platform } from 'react-native';
+
+import { shade } from './color';
+import { PIG_BODY, PIG_DESIGN_WIDTH, PIG_EAR, PigArt } from './pig-art';
+import type { CardDef } from './types';
+
+/** Card aspect ratio (height / width), close to a standard trading card. */
+export const CARD_ASPECT = 1.4;
+
+export interface CardFonts {
+  name: SkFont;
+  small: SkFont;
+  tiny: SkFont;
+  brand: SkFont;
+}
+
+const FONT_FAMILY = Platform.select({ ios: 'Helvetica Neue', default: 'sans-serif' });
+
+/** System fonts sized for a card of the given width. Placeholder until art direction picks a typeface. */
+export function useCardFonts(width: number): CardFonts {
+  return useMemo(
+    () => ({
+      name: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.078, fontWeight: 'bold' }),
+      small: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.048, fontWeight: 'normal' }),
+      tiny: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.04, fontWeight: 'normal' }),
+      brand: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.072, fontWeight: 'bold' }),
+    }),
+    [width],
+  );
+}
+
+/** Geometry shared by the face, the gold sheen and the holo overlay. */
+export function cardGeometry(width: number) {
+  const height = width * CARD_ASPECT;
+  const radius = width * 0.06;
+  const pad = width * 0.05;
+  const artW = width - pad * 2;
+  const artH = artW;
+  return { width, height, radius, pad, artX: pad, artY: pad, artW, artH, artRadius: radius * 0.55 };
+}
+
+const FRAME = {
+  plain: { fill: '#fff7ec', line: '#ecd9c2' },
+  goldFrame: { fill: '#e9c46a', line: '#b8862f' },
+  holo: { fill: '#f6f1ff', line: '#d9cff0' },
+} as const;
+
+const GOLD = ['#c99a3e', '#f7e3a1', '#d4a548', '#f2d98a', '#b8862f'];
+
+/** The static front of a card: frame, art window with the pig, name plate. */
+export function CardFace({ card, width, fonts }: { card: CardDef; width: number; fonts: CardFonts }) {
+  const g = cardGeometry(width);
+  const frame = FRAME[card.finish];
+  const [bgTop, bgBottom] = card.background;
+  const pigW = g.artW * 0.84;
+  const nameY = g.artY + g.artH + width * 0.115;
+  const bottomY = g.height - g.pad * 0.95;
+  const pipR = width * 0.018;
+
+  return (
+    <Group>
+      <RoundedRect x={0} y={0} width={g.width} height={g.height} r={g.radius} color={frame.fill}>
+        {card.finish === 'goldFrame' && (
+          <LinearGradient start={vec(0, 0)} end={vec(g.width, g.height)} colors={GOLD} />
+        )}
+      </RoundedRect>
+      <RoundedRect
+        x={width * 0.018}
+        y={width * 0.018}
+        width={g.width - width * 0.036}
+        height={g.height - width * 0.036}
+        r={g.radius * 0.8}
+        color={frame.line}
+        style="stroke"
+        strokeWidth={1.5}
+      />
+
+      <Group clip={Skia.RRectXY(Skia.XYWHRect(g.artX, g.artY, g.artW, g.artH), g.artRadius, g.artRadius)}>
+        <Rect x={g.artX} y={g.artY} width={g.artW} height={g.artH}>
+          <LinearGradient start={vec(0, g.artY)} end={vec(0, g.artY + g.artH)} colors={[bgTop, bgBottom]} />
+        </Rect>
+        <Circle cx={g.artX + g.artW * 0.8} cy={g.artY + g.artH * 0.2} r={g.artW * 0.15} color="rgba(255,255,255,0.45)" />
+        <Oval
+          x={g.artX - g.artW * 0.2}
+          y={g.artY + g.artH * 0.74}
+          width={g.artW * 1.4}
+          height={g.artH * 0.6}
+          color={shade(bgBottom, 0.08)}
+        />
+        <PigArt
+          look={card.look}
+          x={g.artX + (g.artW - pigW) / 2}
+          y={g.artY + g.artH * 0.86 - pigW * 0.61}
+          width={pigW}
+        />
+      </Group>
+      <RoundedRect
+        x={g.artX}
+        y={g.artY}
+        width={g.artW}
+        height={g.artH}
+        r={g.artRadius}
+        color={frame.line}
+        style="stroke"
+        strokeWidth={1.5}
+      />
+
+      <Text x={g.pad + width * 0.01} y={nameY} text={card.name} font={fonts.name} color="#4a3128" />
+      <Text x={g.pad + width * 0.01} y={nameY + width * 0.072} text={card.subtitle} font={fonts.small} color="#8a6f5c" />
+
+      <Text
+        x={g.pad + width * 0.01}
+        y={bottomY}
+        text={`No. ${String(card.number).padStart(3, '0')}`}
+        font={fonts.tiny}
+        color="#a48b78"
+      />
+      {Array.from({ length: card.rarity }, (_, i) => (
+        <Circle
+          key={i}
+          cx={g.width - g.pad - pipR - i * pipR * 2.8}
+          cy={bottomY - pipR * 1.1}
+          r={pipR}
+          color={card.rarity >= 3 ? '#d99a2b' : '#e58f8f'}
+        />
+      ))}
+    </Group>
+  );
+}
+
+const BACK = { fill: '#e8a07e', dots: '#eeb193', cream: '#fff3e4' };
+
+/** The shared card back. Symmetric apart from the wordmark. */
+export function CardBack({ width, fonts }: { width: number; fonts: CardFonts }) {
+  const g = cardGeometry(width);
+  const dots = useMemo(() => {
+    const b = Skia.PathBuilder.Make();
+    const step = width * 0.11;
+    for (let y = step / 2; y < g.height; y += step) {
+      for (let x = step / 2; x < g.width; x += step) {
+        b.addCircle(x, y, width * 0.016);
+      }
+    }
+    return b.build();
+  }, [width, g.height, g.width]);
+
+  const emblemR = width * 0.26;
+  const cx = g.width / 2;
+  const cy = g.height * 0.45;
+  const pigW = emblemR * 1.45;
+  const pigScale = pigW / PIG_DESIGN_WIDTH;
+  const label = 'CAVY CARDS';
+  const labelW = fonts.brand.measureText(label).width;
+
+  return (
+    <Group>
+      <RoundedRect x={0} y={0} width={g.width} height={g.height} r={g.radius} color={BACK.fill} />
+      <Group clip={Skia.RRectXY(Skia.XYWHRect(0, 0, g.width, g.height), g.radius, g.radius)}>
+        <Path path={dots} color={BACK.dots} />
+      </Group>
+      <RoundedRect
+        x={g.pad}
+        y={g.pad}
+        width={g.width - g.pad * 2}
+        height={g.height - g.pad * 2}
+        r={g.radius * 0.6}
+        color={BACK.cream}
+        style="stroke"
+        strokeWidth={width * 0.014}
+      />
+      <Circle cx={cx} cy={cy} r={emblemR} color={BACK.cream} />
+      <Group transform={[{ translateX: cx - pigW / 2 }, { translateY: cy - pigW * 0.36 }, { scale: pigScale }]}>
+        <Path path={PIG_BODY} color={BACK.fill} />
+        <Path path={PIG_EAR} color={BACK.fill} />
+        <Circle cx={166} cy={62} r={7} color={BACK.cream} />
+      </Group>
+      <Text x={cx - labelW / 2} y={cy + emblemR + width * 0.16} text={label} font={fonts.brand} color={BACK.cream} />
+    </Group>
+  );
+}
