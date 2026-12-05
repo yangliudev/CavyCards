@@ -1,4 +1,15 @@
-import type { Rarity } from '@/features/cards/types';
+import type { Finish, Rarity } from './types';
+
+const FINISH_LABEL: Record<Finish, string | null> = {
+  plain: null,
+  goldFrame: 'Gold frame',
+  holo: 'Holo',
+};
+
+/** A special finish's name, "Gold frame" or "Holo"; null for a plain card. */
+export function finishLabel(finish: Finish): string | null {
+  return FINISH_LABEL[finish];
+}
 
 /** A rarity as filled and empty pips: 3 → "●●●○". */
 export function rarityPips(rarity: Rarity): string {

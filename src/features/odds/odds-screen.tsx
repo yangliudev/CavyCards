@@ -4,15 +4,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CloseButton } from '@/components/close-button';
 import { formatCardNumber } from '@/features/cards/card-face';
+import { formatPercent, rarityPips } from '@/features/cards/format';
 import type { CardDef, Rarity } from '@/features/cards/types';
+import { babyRarityOdds } from '@/game/breeding';
 import { cardsByRarity, RARITIES } from '@/game/card-set';
 import { copiesOf } from '@/game/collection';
 import { cardOdds, chanceOfAtLeast, groupSlots, guaranteeStatus, packOdds } from '@/game/odds';
 import type { PackTimerRules } from '@/game/pack-timer';
 import { GAME_RULES } from '@/game/rules';
 import { useGameStore } from '@/game/store';
-
-import { formatPercent, rarityPips } from './format';
 
 const FINISH_NAME: Record<CardDef['finish'], string | null> = {
   plain: null,
@@ -38,15 +38,15 @@ function describeTimer(timer: PackTimerRules): string {
 }
 
 /**
- * The odds of every pack, from the same functions the draw uses, so what it
- * shows is exactly what happens. Cards the player hasn't found stay unnamed,
+ * The odds of every pack and every breeding, from the same functions the
+ * draws use, so what it shows is exactly what happens. Cards the player hasn't found stay unnamed,
  * as in the binder.
  */
 export function OddsScreen() {
   const insets = useSafeAreaInsets();
   const collection = useGameStore((s) => s.collection);
   const packsSince = useGameStore((s) => s.packsSince);
-  const { set, pack, timer } = GAME_RULES;
+  const { set, pack, timer, breeding } = GAME_RULES;
 
   const byRarity = cardsByRarity(set);
   const rarities = RARITIES.filter((r) => byRarity[r].length > 0);
@@ -54,13 +54,14 @@ export function OddsScreen() {
   const slotGroups = groupSlots(packOdds(set, pack));
   const guarantees = guaranteeStatus(set, pack, packsSince);
   const cards = cardOdds(set, pack).sort((a, b) => a.card.number - b.card.number);
+  const babyRarity = babyRarityOdds(set, breeding);
   const orBetter = (r: Rarity) => (r === topRarity ? rarityPips(r) : `${rarityPips(r)} or better`);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
       <CloseButton />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
-        <Text style={styles.title}>Pack odds</Text>
+        <Text style={styles.title}>Odds</Text>
         <Text style={styles.lead}>
           {set.name} · {pack.slots.length} cards per pack
         </Text>
@@ -135,6 +136,16 @@ export function OddsScreen() {
             );
           })}
           <Text style={styles.note}>The chance of at least one copy in a pack.</Text>
+        </Section>
+
+        <Section title="Breeding">
+          {rarities.map((r) => (
+            <Row key={r} label={`A ${rarityPips(r)} baby`} value={formatPercent(babyRarity[r])} />
+          ))}
+          <Text style={styles.note}>
+            A baby&apos;s rarity doesn&apos;t depend on its parents. Within that rarity, a card is likelier the more its
+            hair type and coat pattern match the parents&apos;. The breeding screen shows the odds for each pair.
+          </Text>
         </Section>
 
         <Section title="Free packs">

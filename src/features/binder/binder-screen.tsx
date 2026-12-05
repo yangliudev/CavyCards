@@ -1,10 +1,10 @@
-import { Canvas, Group } from '@shopify/react-native-skia';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CARD_ASPECT, useCardFonts, type CardFonts } from '@/features/cards/card-face';
+import { useCardFonts, type CardFonts } from '@/features/cards/card-face';
+import { CardRow, rowsOf } from '@/features/cards/card-row';
 import { CardThumbnail } from '@/features/cards/card-thumbnail';
 import type { CardDef } from '@/features/cards/types';
 import { copiesOf, progressInSet, spareCopies, type Collection } from '@/game/collection';
@@ -19,19 +19,10 @@ const PADDING = 16;
 /** Keeps cards a sensible size on tablets. */
 const MAX_CARD_WIDTH = 160;
 
-function rowsOf<T>(items: readonly T[], size: number): T[][] {
-  const rows: T[][] = [];
-  for (let i = 0; i < items.length; i += size) rows.push(items.slice(i, i + size));
-  return rows;
-}
-
 /**
  * The set in number order, three cards to a row: owned cards face up (with
  * their foil frozen at an angle), missing ones as empty slots. Tap an owned
- * card to see it large.
- *
- * Each row is one Skia canvas, so a 60-card set is 20 canvases rather than
- * 60, and the list only mounts the rows near the screen.
+ * card to see it large. The list only mounts the rows near the screen.
  */
 export function BinderScreen() {
   const insets = useSafeAreaInsets();
@@ -88,37 +79,28 @@ interface BinderRowProps {
 }
 
 function BinderRow({ cards, collection, cardW, fonts }: BinderRowProps) {
-  const cardH = cardW * CARD_ASPECT;
-  const rowW = cardW * COLUMNS + GAP * (COLUMNS - 1);
-  const left = (i: number) => i * (cardW + GAP);
-
   return (
-    <View style={[styles.row, { width: rowW, height: cardH }]}>
-      <Canvas style={StyleSheet.absoluteFill}>
-        {cards.map((card, i) => (
-          <Group key={card.id} transform={[{ translateX: left(i) }]}>
-            {copiesOf(collection, card.id) > 0 ? (
-              <CardThumbnail card={card} width={cardW} fonts={fonts} />
-            ) : (
-              <EmptySlot card={card} width={cardW} fonts={fonts} />
-            )}
-          </Group>
-        ))}
-      </Canvas>
-      {cards.map((card, i) => {
+    <CardRow
+      cards={cards}
+      columns={COLUMNS}
+      cardW={cardW}
+      gap={GAP}
+      renderCard={(card) =>
+        copiesOf(collection, card.id) > 0 ? (
+          <CardThumbnail card={card} width={cardW} fonts={fonts} />
+        ) : (
+          <EmptySlot card={card} width={cardW} fonts={fonts} />
+        )
+      }
+      renderOverlay={(card) => {
         const copies = copiesOf(collection, card.id);
         if (copies === 0) return null;
         return (
           <Pressable
-            key={card.id}
             accessibilityRole="button"
             accessibilityLabel={`${card.name}, ${copies === 1 ? '1 copy' : `${copies} copies`}`}
             onPress={() => router.push({ pathname: '/card/[id]', params: { id: card.id } })}
-            style={({ pressed }) => [
-              styles.hit,
-              { left: left(i), width: cardW, height: cardH, borderRadius: cardW * 0.06 },
-              pressed && styles.pressed,
-            ]}>
+            style={({ pressed }) => [styles.hit, { borderRadius: cardW * 0.06 }, pressed && styles.pressed]}>
             {copies > 1 && (
               <View style={styles.copies}>
                 <Text style={styles.copiesText}>×{copies}</Text>
@@ -126,8 +108,8 @@ function BinderRow({ cards, collection, cardW, fonts }: BinderRowProps) {
             )}
           </Pressable>
         );
-      })}
-    </View>
+      }}
+    />
   );
 }
 
@@ -141,8 +123,7 @@ const styles = StyleSheet.create({
   fill: { height: '100%', borderRadius: 4, backgroundColor: '#e8a07e' },
   count: { color: '#8a6f5c', fontSize: 13, fontWeight: '500' },
   empty: { color: '#b0967f', fontSize: 13, marginTop: 4 },
-  row: { alignSelf: 'center' },
-  hit: { position: 'absolute', top: 0 },
+  hit: { ...StyleSheet.absoluteFill },
   pressed: { backgroundColor: 'rgba(90,59,46,0.12)' },
   copies: {
     position: 'absolute',

@@ -22,6 +22,10 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>Binder</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="book.closed.fill" md="collections_bookmark" />
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="breed">
+        <NativeTabs.Trigger.Label>Breed</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="heart.fill" md="favorite" />
+      </NativeTabs.Trigger>
     </NativeTabs>
   );
 }

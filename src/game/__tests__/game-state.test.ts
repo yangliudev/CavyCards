@@ -1,4 +1,4 @@
-import { addCards, copiesOf, newCardIds, progressInSet, spareCopies } from '../collection';
+import { addCards, copiesOf, newCardIds, progressInSet, removeCopies, spareCopies, sparesOf } from '../collection';
 import { newGame, openPack, type GameState } from '../game-state';
 import { seededRandom } from '../random';
 import { GAME_RULES } from '../rules';
@@ -26,6 +26,14 @@ describe('collection', () => {
   it('counts spare copies beyond the first of each card', () => {
     expect(spareCopies({})).toBe(0);
     expect(spareCopies(addCards({}, [biscuit, biscuit, biscuit, oreo]))).toBe(2);
+    expect(sparesOf({ [biscuit.id]: 3 }, biscuit.id)).toBe(2);
+    expect(sparesOf({}, biscuit.id)).toBe(0);
+  });
+
+  it('removes copies, dropping cards that reach zero', () => {
+    const collection = { [biscuit.id]: 3, [oreo.id]: 1 };
+    expect(removeCopies(collection, [biscuit.id, biscuit.id, oreo.id])).toEqual({ [biscuit.id]: 1 });
+    expect(collection).toEqual({ [biscuit.id]: 3, [oreo.id]: 1 });
   });
 });
 

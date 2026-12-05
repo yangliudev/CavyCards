@@ -1,0 +1,28 @@
+import { StyleSheet, Text, View } from 'react-native';
+
+import { formatCardNumber } from './card-face';
+import { finishLabel, rarityPips } from './format';
+import type { CardDef } from './types';
+
+/** A card's name and details under a large card: subtitle, number, rarity, finish and copies owned. */
+export function CardInfo({ card, copies }: { card: CardDef; copies: number }) {
+  const finish = finishLabel(card.finish);
+  return (
+    <View style={styles.info}>
+      <Text style={styles.name}>{card.name}</Text>
+      <Text style={styles.detail}>
+        {card.subtitle} · {formatCardNumber(card.number)}
+      </Text>
+      <Text style={styles.detail}>
+        {rarityPips(card.rarity)}
+        {finish ? ` · ${finish}` : ''} · {copies === 1 ? '1 copy' : `${copies} copies`}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  info: { alignItems: 'center', gap: 4, paddingHorizontal: 24 },
+  name: { color: '#4a3128', fontSize: 24, fontWeight: '700' },
+  detail: { color: '#8a6f5c', fontSize: 15, fontWeight: '500', textAlign: 'center' },
+});

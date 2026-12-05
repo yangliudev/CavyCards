@@ -3,8 +3,8 @@
 Handoff notes from the planning session on 2026-12-03/04. Covers what was decided, what was only proposed, what the research found, and what to do first.
 
 **Status:**
-- The pack-opening renderer test (section 6) is built and runs correctly on the Android emulator. It still needs a run on a cheap Android phone in a release build, which is what decides React Native vs. Godot.
-- The v1 game logic (pack draw, guarantees, odds, timer, collection, saving) is built and tested, with placeholder numbers (section 4). The pack screen, the collection binder and the odds screen use it; breeding isn't built yet.
+- The pack-opening renderer test (section 6) is done. The user tried it on a Pixel 6a and decided to stay with React Native and Skia (2026-12-04).
+- The v1 game logic (pack draw, guarantees, odds, timer, collection, breeding, saving) is built and tested, with placeholder numbers (section 4). The pack screen, the collection binder, the odds screen and the Breed tab use it. Still to do for v1: the real ~60-card set and its art.
 
 ---
 
@@ -21,7 +21,7 @@ The loop is inspired by the genre that Pokémon TCG Pocket popularized: daily pa
 | Genre | Collectible card game (pack opening + collection) |
 | Name | **Cavy Cards** |
 | Platform | Google Play first |
-| Stack | React Native + Expo (the user knows it well and has already shipped Doggopedia on it) |
+| Stack | React Native + Expo (the user knows it well and has already shipped Doggopedia on it), with Skia for the cards and effects. Confirmed after the phone test (2026-12-04). |
 
 ## 3. Proposals, not yet confirmed
 
@@ -36,6 +36,7 @@ Check these with the user before building them.
   - **Patterns:** Dutch, Himalayan, tortoiseshell, tort-and-white, roan, Dalmatian, brindle, agouti, self (solid)
 
 ### Breeding as the use for duplicates
+Built (2026-12-04), with the rules in section 4. The ideas behind it:
 - Pair two duplicate cards to get a baby card that inherits a mix of the parents' traits (simplified genetics), sometimes a rare one.
 - This addresses TCG Pocket's most common complaint: duplicates pile up, and its duplicate currency only works within one set.
 - Write the genetics engine as pure TypeScript with Jest tests.
@@ -85,9 +86,9 @@ All the numbers are in `src/game/rules.ts` and are **placeholders until decided*
 - Cards can repeat within a pack.
 - The set is the 10 placeholder cards from the renderer test.
 
-**Collection binder (2026-12-04).** The app has two tabs (native tabs), Packs and Binder:
+**Collection binder (2026-12-04).** The app has native tabs: Packs, Binder and (since breeding) Breed.
 - **Binder grid:** the set in number order, three cards to a row. Owned cards are face up with their foil frozen at an angle, and duplicates show a "×2" count. Missing cards are dashed empty slots with the same plain pig silhouette for every card, so nothing is given away.
-- **Header:** set progress, a progress bar and the number of spare copies (what breeding will use).
+- **Header:** set progress, a progress bar and the number of spare copies (what breeding uses).
 - **Card view:** tapping an owned card opens it large. It tilts with the phone or a finger, with live foil.
 - **Pack tab:** the pack screen only renders while its tab is showing, because native tabs keep every tab mounted and it animates every frame.
 - **iOS note:** on iOS, native tabs draw over the content, so the pack screen's bottom controls will need adjusting when iOS is picked up.
@@ -97,7 +98,15 @@ All the numbers are in `src/game/rules.ts` and are **placeholders until decided*
 - a table of rarity odds for each card position in the pack (cards 1–3 shown together because their odds are the same)
 - each guarantee, and how many packs away the player's next one is
 - every card's chance per pack, with cards the player hasn't found left unnamed, as in the binder
+- the rarity odds of a bred baby
 - how the free-pack timer works
+
+**Breeding (2026-12-04).** Rules agreed with the user; the numbers are placeholders in `src/game/rules.ts`:
+- **Cost:** one spare copy of each parent. A player's last copy of a card is never used. Any two cards can be paired, including a card with itself if the player has two spares of it.
+- **The baby is a card from the set**, so breeding helps complete it rather than adding endless new pigs. Its rarity is rolled first (placeholder: 50% ●○○○, 35% ●●○○, 12% ●●●○, 3% ●●●●), the same whoever the parents are. Then it's a card of that rarity, likelier the more it takes after the parents: each trait (hair type, coat pattern) weighs 0.1 if no parent has it, 0.6 if one does and 1.1 if both do, multiplied. So choosing parents is how a player aims for the cards they're missing.
+- **Odds shown before breeding:** the Breed tab shows the chance of a new card and the likeliest babies for the chosen pair, from the same function the draw uses. The odds screen has the rarity odds.
+- **Screens:** the Breed tab lists the cards with spares (three to a row, like the binder, with spares left on each); tap two to choose the parents. Breeding opens the baby in its own screen: the card turns over, with a NEW tag if the player didn't have it.
+- **Code:** `src/game/breeding.ts` (odds, draw, spare checks), `breed` in `game-state.ts`, and `src/features/breeding/`. The saved game's shape didn't change.
 
 **Version 2:** accounts and trading on Supabase. Pack openings then happen on the server so players can't edit their save to get cards.
 
@@ -124,7 +133,7 @@ Notes:
 - Libraries with native code need a development build, not Expo Go.
 - Calculate time-based progress (pack timers) from saved timestamps when the app opens.
 - EAS Update can ship new sets and events without a store release.
-- **Fallback:** if Skia performance is poor on low-end Android, switch to **Godot**. It's the stronger 2D engine, its license has no revenue cap, and Usagi Shima, the closest comparable game, was built in it by one developer. Avoid Unity: it's more than a 2D game needs, and its license has revenue limits.
+- **Fallback, not taken:** Godot was the plan if Skia ran poorly on Android. After the phone test the user chose to stay with React Native (section 6).
 
 ## 6. First task: test the riskiest part
 
@@ -145,7 +154,11 @@ Technical decisions made while building it:
 How to read the test on a phone:
 - The pill at the top shows the UI-thread frame rate, worst frame and jank over the last second. Green means at refresh rate with ≤2% jank.
 - Toggles: **Cached art** (on = the texture approach above; off = everything redrawn from vectors each frame, for comparison), **All holo** (foil on every card, the worst case), **3× confetti**, and **Auto-sway** (a fixed tilt sweep for a repeatable load).
-- Emulator frame rates are not meaningful: they stayed between 41 and 52 fps regardless of load. Judge only on the phone, in a release build (`npx eas-cli@latest build -p android --profile preview` gives an installable APK).
+- Emulator frame rates are not meaningful: they stayed between 41 and 52 fps regardless of load. Judge only on a phone, with the game's code in production mode: either `npx expo start --no-dev --minify` in Expo Go, or a release build (`npx eas-cli@latest build -p android --profile preview` gives an installable APK). Expo Go's default development mode is always slower.
+
+### Result (2026-12-04)
+
+The user ran it in Expo Go on a Pixel 6a (60 Hz screen). It was slightly laggy in development mode, and the user decided to stay with React Native. If smoothness becomes a concern, measure in production mode first (see above), then use the toggles to find which part is slow before optimizing.
 
 ## 7. Policy and legal
 

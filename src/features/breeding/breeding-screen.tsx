@@ -1,0 +1,348 @@
+import { Canvas } from '@shopify/react-native-skia';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { CARD_ASPECT, useCardFonts, type CardFonts } from '@/features/cards/card-face';
+import { CardRow, rowsOf } from '@/features/cards/card-row';
+import { CardThumbnail } from '@/features/cards/card-thumbnail';
+import { formatPercent, rarityPips } from '@/features/cards/format';
+import type { CardDef } from '@/features/cards/types';
+import { babyOdds, coveredBySpares } from '@/game/breeding';
+import { copiesOf, spareCopies, sparesOf, type Collection } from '@/game/collection';
+import { GAME_RULES } from '@/game/rules';
+import { useGameStore } from '@/game/store';
+
+const COLUMNS = 3;
+const GAP = 10;
+const PADDING = 16;
+const MAX_CARD_WIDTH = 160;
+const MAX_PARENT_WIDTH = 150;
+/** The likeliest babies are listed by name; the rest share one line. */
+const LISTED_BABIES = 5;
+
+const BROWN = '#4a3128';
+const MUTED = '#8a6f5c';
+const FAINT = '#b0967f';
+const PINK = '#e2577a';
+const ACCENT = '#c0603f';
+
+function cardById(id: string): CardDef[] {
+  const card = GAME_RULES.set.cards.find((c) => c.id === id);
+  return card ? [card] : [];
+}
+
+/**
+ * Pick two parents from the cards you have spare copies of, see the odds of
+ * each baby, and breed. The baby opens in its own screen.
+ */
+export function BreedingScreen() {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const collection = useGameStore((s) => s.collection);
+  const breed = useGameStore((s) => s.breed);
+  const [picked, setPicked] = useState<string[]>([]);
+
+  // A pick can lose its spare under us (bred away, or the save reset), so
+  // only the picks the spares still cover count.
+  const parents = coveredBySpares(collection, picked).flatMap(cardById);
+  const parentIds = parents.map((p) => p.id);
+  const sparesLeft = (id: string) => sparesOf(collection, id) - parentIds.filter((p) => p === id).length;
+  const spareCards = GAME_RULES.set.cards
+    .filter((card) => sparesOf(collection, card.id) > 0)
+    .sort((a, b) => a.number - b.number);
+
+  const cardW = Math.min(MAX_CARD_WIDTH, (width - PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
+  const parentW = Math.min(MAX_PARENT_WIDTH, (width - PADDING * 2 - 48) / 2);
+  const fonts = useCardFonts(cardW);
+  const parentFonts = useCardFonts(parentW);
+
+  const choose = (card: CardDef) => {
+    if (sparesLeft(card.id) <= 0) {
+      // Every spare of it is a parent already: tapping it again takes one back.
+      const last = parentIds.lastIndexOf(card.id);
+      setPicked(parentIds.filter((_, i) => i !== last));
+    } else {
+      setPicked(parentIds.length < 2 ? [...parentIds, card.id] : [parentIds[0], card.id]);
+    }
+  };
+
+  const onBreed = () => {
+    if (parents.length !== 2) return;
+    const pair = [parents[0].id, parents[1].id] as const;
+    const baby = breed(pair);
+    if (!baby) return;
+    // Keep the pair chosen for another go, as far as the spares left allow.
+    setPicked(coveredBySpares(useGameStore.getState().collection, pair));
+    router.push({ pathname: '/baby/[id]', params: { id: baby.card.id, new: baby.isNew ? '1' : '0' } });
+  };
+
+  const hint =
+    spareCopies(collection) < 2
+      ? 'You need at least two spare copies to breed. Duplicates from packs land here.'
+      : parents.length === 0
+        ? 'Tap two of your spares below to choose the parents.'
+        : 'Choose one more parent.';
+
+  return (
+    <View style={styles.root}>
+      <FlatList
+        data={rowsOf(spareCards, COLUMNS)}
+        extraData={picked}
+        keyExtractor={(row) => row[0].id}
+        renderItem={({ item }) => (
+          <CardRow
+            cards={item}
+            columns={COLUMNS}
+            cardW={cardW}
+            gap={GAP}
+            renderCard={(card) => <CardThumbnail card={card} width={cardW} fonts={fonts} />}
+            renderOverlay={(card) => (
+              <SpareOverlay
+                card={card}
+                cardW={cardW}
+                left={sparesLeft(card.id)}
+                chosen={parentIds.includes(card.id)}
+                onPress={() => choose(card)}
+              />
+            )}
+          />
+        )}
+        ItemSeparatorComponent={RowGap}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <Text style={styles.title}>Breeding</Text>
+            <Text style={styles.lead}>
+              Pair two cards you have spares of. The baby takes after its parents&apos; hair and coat. Each parent
+              uses up one spare copy, never your last.
+            </Text>
+
+            <View style={styles.parents}>
+              <ParentSlot
+                card={parents[0]}
+                width={parentW}
+                fonts={parentFonts}
+                onRemove={() => setPicked(parentIds.slice(1))}
+              />
+              {/* U+FE0E asks for the plain glyph, so Android doesn't swap in a red emoji. */}
+              <Text style={styles.heart}>{'♥︎'}</Text>
+              <ParentSlot
+                card={parents[1]}
+                width={parentW}
+                fonts={parentFonts}
+                onRemove={() => setPicked(parentIds.slice(0, 1))}
+              />
+            </View>
+
+            {parents.length === 2 ? (
+              <BabyPanel a={parents[0]} b={parents[1]} collection={collection} onBreed={onBreed} />
+            ) : (
+              <Text style={styles.hint}>{hint}</Text>
+            )}
+
+            {spareCards.length > 0 && <Text style={styles.sectionTitle}>Your spares</Text>}
+          </View>
+        }
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
+        initialNumToRender={5}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+      />
+    </View>
+  );
+}
+
+function RowGap() {
+  return <View style={{ height: GAP }} />;
+}
+
+interface SpareOverlayProps {
+  card: CardDef;
+  cardW: number;
+  /** Spare copies not already chosen as a parent. */
+  left: number;
+  chosen: boolean;
+  onPress: () => void;
+}
+
+function SpareOverlay({ card, cardW, left, chosen, onPress }: SpareOverlayProps) {
+  const spares = `${left} ${left === 1 ? 'spare' : 'spares'}`;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: chosen }}
+      accessibilityLabel={`${card.name}, ${chosen ? 'chosen as a parent, ' : ''}${spares} left`}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.hit,
+        { borderRadius: cardW * 0.06 },
+        chosen && styles.chosen,
+        pressed && styles.pressed,
+      ]}>
+      <View style={[styles.badge, chosen && styles.badgeChosen]}>
+        <Text style={styles.badgeText}>{chosen && left === 0 ? 'Chosen' : spares}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+interface ParentSlotProps {
+  card: CardDef | undefined;
+  width: number;
+  fonts: CardFonts;
+  onRemove: () => void;
+}
+
+function ParentSlot({ card, width, fonts, onRemove }: ParentSlotProps) {
+  const height = width * CARD_ASPECT;
+  if (!card) {
+    return (
+      <View style={[styles.slot, { width, height, borderRadius: width * 0.06 }]}>
+        <Text style={styles.slotPlus}>+</Text>
+        <Text style={styles.slotText}>Parent</Text>
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${card.name}, a parent`}
+      accessibilityHint="Removes it from the pair"
+      onPress={onRemove}
+      style={({ pressed }) => [{ width, height }, pressed && styles.slotPressed]}>
+      <Canvas style={{ width, height }}>
+        <CardThumbnail card={card} width={width} fonts={fonts} />
+      </Canvas>
+      <View style={styles.remove}>
+        <Text style={styles.removeText}>×</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+interface BabyPanelProps {
+  a: CardDef;
+  b: CardDef;
+  collection: Collection;
+  onBreed: () => void;
+}
+
+/** The odds for this pair, from the same function the breeding draw uses, and the Breed button. */
+function BabyPanel({ a, b, collection, onBreed }: BabyPanelProps) {
+  const odds = babyOdds(GAME_RULES.set, GAME_RULES.breeding, a, b)
+    .filter((o) => o.chance > 0)
+    .sort((x, y) => y.chance - x.chance || x.card.number - y.card.number);
+  const found = (card: CardDef) => copiesOf(collection, card.id) > 0;
+  const newChance = odds.filter((o) => !found(o.card)).reduce((sum, o) => sum + o.chance, 0);
+  const others = odds.slice(LISTED_BABIES).reduce((sum, o) => sum + o.chance, 0);
+
+  return (
+    <View style={styles.panel}>
+      <View style={styles.row}>
+        <Text style={styles.newLabel}>Chance of a new card</Text>
+        <Text style={styles.newValue}>{formatPercent(newChance)}</Text>
+      </View>
+      {newChance === 0 && <Text style={styles.note}>You&apos;ve found every card. Babies still add copies.</Text>}
+
+      <Text style={styles.panelTitle}>Likeliest babies</Text>
+      {odds.slice(0, LISTED_BABIES).map(({ card, chance }) => (
+        <View key={card.id} style={styles.row}>
+          <Text style={[styles.babyName, !found(card) && styles.unknown]} numberOfLines={1}>
+            {found(card) ? card.name : 'Not found yet'}
+          </Text>
+          <Text style={styles.pips}>{rarityPips(card.rarity)}</Text>
+          <Text style={styles.value}>{formatPercent(chance)}</Text>
+        </View>
+      ))}
+      {others > 0 && (
+        <View style={styles.row}>
+          <Text style={styles.babyName}>Any other card</Text>
+          <Text style={styles.value}>{formatPercent(others)}</Text>
+        </View>
+      )}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint={`Uses one spare ${a.name} and one spare ${b.name}`}
+        onPress={onBreed}
+        style={({ pressed }) => [styles.breed, pressed && styles.breedPressed]}>
+        <Text style={styles.breedText}>Breed</Text>
+      </Pressable>
+      <Pressable accessibilityRole="link" onPress={() => router.push('/odds')} hitSlop={8} style={styles.linkWrap}>
+        <Text style={styles.link}>How breeding works ›</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#fdf3e7' },
+  content: { paddingHorizontal: PADDING, paddingBottom: 24 },
+  header: { gap: 12, marginBottom: 14 },
+  title: { color: BROWN, fontSize: 28, fontWeight: '800' },
+  lead: { color: MUTED, fontSize: 15, fontWeight: '500', marginTop: -6 },
+  parents: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 4 },
+  heart: { color: PINK, fontSize: 22 },
+  slot: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: '#dcc5ae',
+    backgroundColor: '#f4e7d9',
+  },
+  slotPlus: { color: FAINT, fontSize: 32, fontWeight: '300' },
+  slotText: { color: FAINT, fontSize: 14, fontWeight: '600' },
+  slotPressed: { opacity: 0.8 },
+  remove: {
+    position: 'absolute',
+    top: -8,
+    right: -8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#5a3b2e',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeText: { color: 'white', fontSize: 16, fontWeight: '700', marginTop: -2 },
+  hint: { color: MUTED, fontSize: 14, textAlign: 'center' },
+  panel: {
+    backgroundColor: 'rgba(255,255,255,0.65)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#efdfcd',
+    padding: 16,
+    gap: 8,
+  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  newLabel: { flex: 1, color: BROWN, fontSize: 16, fontWeight: '700' },
+  newValue: { color: PINK, fontSize: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  note: { color: MUTED, fontSize: 13 },
+  panelTitle: { color: MUTED, fontSize: 13, fontWeight: '700', marginTop: 6 },
+  babyName: { flex: 1, color: BROWN, fontSize: 15, fontWeight: '600' },
+  unknown: { color: FAINT, fontWeight: '400', fontStyle: 'italic' },
+  pips: { color: PINK, fontSize: 11, letterSpacing: 1 },
+  value: { width: 56, color: BROWN, fontSize: 15, fontWeight: '700', textAlign: 'right', fontVariant: ['tabular-nums'] },
+  breed: { marginTop: 10, borderRadius: 999, paddingVertical: 14, alignItems: 'center', backgroundColor: ACCENT },
+  breedPressed: { opacity: 0.85 },
+  breedText: { color: 'white', fontSize: 17, fontWeight: '800' },
+  linkWrap: { alignSelf: 'center' },
+  link: { color: ACCENT, fontSize: 13, fontWeight: '700' },
+  sectionTitle: { color: BROWN, fontSize: 17, fontWeight: '700', marginTop: 8 },
+  hit: { ...StyleSheet.absoluteFill },
+  chosen: { borderWidth: 3, borderColor: PINK },
+  pressed: { backgroundColor: 'rgba(90,59,46,0.12)' },
+  badge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#5a3b2e',
+  },
+  badgeChosen: { backgroundColor: PINK },
+  badgeText: { color: 'white', fontSize: 11, fontWeight: '700' },
+});

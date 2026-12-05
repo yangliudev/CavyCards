@@ -2,13 +2,15 @@ import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 
-import { newGame, openPack, type GameState, type OpenedPack } from './game-state';
+import { breed, newGame, openPack, type Baby, type GameState, type OpenedPack } from './game-state';
 import { fullTimer } from './pack-timer';
 import { GAME_RULES } from './rules';
 
 interface GameStore extends GameState {
   /** Spends a free pack if one is ready and returns its cards to reveal, or null. */
   openPack: () => OpenedPack | null;
+  /** Pairs two cards if the player has the spares, and returns the baby, or null. */
+  breed: (parentIds: readonly [string, string]) => Baby | null;
   /** Testing aid: makes every free pack ready now. */
   refillPacks: () => void;
   /** Testing aid: starts over with an empty collection. */
@@ -37,6 +39,12 @@ export const useGameStore = create<GameStore>()(
         if (!result) return null;
         set(result.state);
         return result.pack;
+      },
+      breed: (parentIds) => {
+        const result = breed(get(), GAME_RULES, parentIds, Math.random);
+        if (!result) return null;
+        set(result.state);
+        return result.baby;
       },
       refillPacks: () => set({ packTimer: fullTimer(GAME_RULES.timer, Date.now()) }),
       resetSave: () => set(newGame(GAME_RULES, Date.now())),

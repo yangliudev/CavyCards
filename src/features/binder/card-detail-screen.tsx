@@ -1,35 +1,13 @@
-import { Canvas, Group, useClock, vec } from '@shopify/react-native-skia';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CloseButton } from '@/components/close-button';
-import { CARD_ASPECT, formatCardNumber, useCardFonts } from '@/features/cards/card-face';
-import { CardView, type Tilt } from '@/features/cards/card-view';
-import type { CardDef } from '@/features/cards/types';
-import { useCardArt } from '@/features/cards/use-card-art';
-import { useDeviceTilt } from '@/features/cards/use-device-tilt';
-import { rarityPips } from '@/features/odds/format';
+import { CardInfo } from '@/features/cards/card-info';
+import { TiltingCard } from '@/features/cards/tilting-card';
 import { copiesOf } from '@/game/collection';
 import { GAME_RULES } from '@/game/rules';
 import { useGameStore } from '@/game/store';
-
-/** Max card rotation from tilt, in radians (about 17°). */
-const MAX_TILT = 0.3;
-const MAX_CARD_WIDTH = 340;
-
-const FINISH_LABEL: Record<CardDef['finish'], string | null> = {
-  plain: null,
-  goldFrame: 'Gold frame',
-  holo: 'Holo',
-};
-
-const clamp = (v: number, lo: number, hi: number) => {
-  'worklet';
-  return Math.min(Math.max(v, lo), hi);
-};
 
 /** One card from the binder, large, tilting with the phone or a finger so the foil catches the light. */
 export function CardDetailScreen({ cardId }: { cardId: string }) {
@@ -49,92 +27,22 @@ export function CardDetailScreen({ cardId }: { cardId: string }) {
             onLayout={(e) => setStage({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
             {stage && <TiltingCard card={card} width={stage.width} height={stage.height} />}
           </View>
-          <View style={styles.info}>
-            <Text style={styles.name}>{card.name}</Text>
-            <Text style={styles.detail}>
-              {card.subtitle} · {formatCardNumber(card.number)}
-            </Text>
-            <Text style={styles.detail}>
-              {rarityPips(card.rarity)}
-              {FINISH_LABEL[card.finish] ? ` · ${FINISH_LABEL[card.finish]}` : ''} ·{' '}
-              {copies === 1 ? '1 copy' : `${copies} copies`}
-            </Text>
-            <Text style={styles.hint}>Tilt your phone or drag the card</Text>
-          </View>
+          <CardInfo card={card} copies={copies} />
+          <Text style={styles.hint}>Tilt your phone or drag the card</Text>
         </>
       ) : (
         <View style={styles.missing}>
-          <Text style={styles.detail}>You haven&apos;t found this card yet.</Text>
+          <Text style={styles.missingText}>You haven&apos;t found this card yet.</Text>
         </View>
       )}
     </View>
   );
 }
 
-function TiltingCard({ card, width, height }: { card: CardDef; width: number; height: number }) {
-  const cardW = Math.min(width * 0.8, MAX_CARD_WIDTH, (height - 24) / CARD_ASPECT);
-  const cardH = cardW * CARD_ASPECT;
-  const fonts = useCardFonts(cardW);
-  const cards = useMemo(() => [card], [card]);
-  const art = useCardArt(cards, cardW, fonts, true);
-
-  const autoSway = useSharedValue(false);
-  const { tilt: deviceTilt } = useDeviceTilt(autoSway);
-  const dragTilt = useSharedValue<Tilt>({ x: 0, y: 0 });
-  const clock = useClock();
-  const frontVisible = useSharedValue(1);
-
-  const tilt = useDerivedValue(() => {
-    const device = deviceTilt.get();
-    const drag = dragTilt.get();
-    return { x: clamp(device.x + drag.x, -1, 1), y: clamp(device.y + drag.y, -1, 1) };
-  });
-  const transform = useDerivedValue(() => {
-    const t = tilt.get();
-    return [{ perspective: 900 }, { rotateY: t.x * MAX_TILT }, { rotateX: -t.y * MAX_TILT }];
-  });
-
-  const pan = usePanGesture({
-    minDistance: 0,
-    onUpdate: (e) => {
-      'worklet';
-      dragTilt.set({ x: clamp(e.translationX / 140, -1, 1), y: clamp(e.translationY / 140, -1, 1) });
-    },
-    onFinalize: () => {
-      'worklet';
-      dragTilt.set(withSpring({ x: 0, y: 0 }));
-    },
-  });
-
-  return (
-    <GestureDetector gesture={pan}>
-      <Canvas style={{ width, height }}>
-        <Group transform={[{ translateX: (width - cardW) / 2 }, { translateY: (height - cardH) / 2 }]}>
-          <Group transform={transform} origin={vec(cardW / 2, cardH / 2)}>
-            <CardView
-              card={card}
-              width={cardW}
-              fonts={fonts}
-              faceImage={art.faces[card.id] ?? null}
-              backImage={art.back}
-              holoStrength={card.finish === 'holo' ? 1 : 0}
-              tilt={tilt}
-              clock={clock}
-              frontVisible={frontVisible}
-            />
-          </Group>
-        </Group>
-      </Canvas>
-    </GestureDetector>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fdf3e7' },
   stage: { flex: 1 },
-  info: { alignItems: 'center', gap: 4, paddingHorizontal: 24 },
-  name: { color: '#4a3128', fontSize: 24, fontWeight: '700' },
-  detail: { color: '#8a6f5c', fontSize: 15, fontWeight: '500', textAlign: 'center' },
-  hint: { color: '#b0967f', fontSize: 13, marginTop: 8 },
+  hint: { color: '#b0967f', fontSize: 13, marginTop: 12, textAlign: 'center' },
   missing: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  missingText: { color: '#8a6f5c', fontSize: 15, fontWeight: '500' },
 });
