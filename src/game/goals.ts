@@ -6,7 +6,7 @@ import { dayKey } from './treats';
  * claimed, plus a bonus for claiming them all. They change at local midnight.
  */
 
-export type GoalKind = 'feed' | 'pet' | 'zoomies' | 'collect' | 'open' | 'newCard' | 'breed' | 'show';
+export type GoalKind = 'feed' | 'pet' | 'zoomies' | 'collect' | 'open' | 'newCard' | 'breed';
 
 export interface GoalDef {
   kind: GoalKind;

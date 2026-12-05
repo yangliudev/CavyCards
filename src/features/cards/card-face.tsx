@@ -2,7 +2,6 @@ import {
   Circle,
   Group,
   LinearGradient,
-  matchFont,
   Oval,
   Path,
   Rect,
@@ -13,8 +12,8 @@ import {
   type SkFont,
 } from '@shopify/react-native-skia';
 import { useMemo } from 'react';
-import { Platform } from 'react-native';
 
+import { fitFont, skiaFont } from '@/features/fonts/fonts';
 import { seededRandom } from '@/game/random';
 
 import { shade } from './color';
@@ -34,17 +33,15 @@ export interface CardFonts {
   badge: SkFont;
 }
 
-const FONT_FAMILY = Platform.select({ ios: 'Helvetica Neue', default: 'sans-serif' });
-
-/** System fonts sized for a card of the given width. Placeholder until art direction picks a typeface. */
+/** The app's typeface, sized for a card of the given width. */
 export function useCardFonts(width: number): CardFonts {
   return useMemo(
     () => ({
-      name: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.078, fontWeight: 'bold' }),
-      small: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.048, fontWeight: 'normal' }),
-      tiny: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.04, fontWeight: 'normal' }),
-      brand: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.072, fontWeight: 'bold' }),
-      badge: matchFont({ fontFamily: FONT_FAMILY, fontSize: width * 0.05, fontWeight: 'bold' }),
+      name: skiaFont('semibold', width * 0.08),
+      small: skiaFont('medium', width * 0.05),
+      tiny: skiaFont('medium', width * 0.041),
+      brand: skiaFont('bold', width * 0.072),
+      badge: skiaFont('bold', width * 0.05),
     }),
     [width],
   );
@@ -154,6 +151,7 @@ export function CardFace({ card, width, fonts }: { card: CardDef; width: number;
         {card.kind === 'pig' ? (
           <PigArt
             look={card.look}
+            pose={card.pose}
             x={g.artX + (g.artW - pigW) / 2}
             y={g.artY + sceneH * 0.86 - pigW * 0.61}
             width={pigW}
@@ -224,10 +222,11 @@ function ClassicText({ card, width, fonts }: { card: CardDef; width: number; fon
   const x = g.pad + width * 0.01;
   const nameY = g.artY + g.artH + width * 0.115;
   const bottomY = g.height - g.pad * 0.95;
+  const maxW = g.width - g.pad - x - width * 0.02;
   return (
     <>
-      <Text x={x} y={nameY} text={card.name} font={fonts.name} color={TEXT.name} />
-      <Text x={x} y={nameY + width * 0.072} text={card.subtitle} font={fonts.small} color={TEXT.subtitle} />
+      <Text x={x} y={nameY} text={card.name} font={fitFont(fonts.name, card.name, maxW)} color={TEXT.name} />
+      <Text x={x} y={nameY + width * 0.072} text={card.subtitle} font={fitFont(fonts.small, card.subtitle, maxW)} color={TEXT.subtitle} />
       <Text x={x} y={bottomY} text={formatCardNumber(card.number)} font={fonts.tiny} color={TEXT.number} />
       <Pips card={card} right={g.width - g.pad} baseline={bottomY} width={width} />
     </>
@@ -242,11 +241,12 @@ function FullArtText({ card, width, fonts }: { card: CardDef; width: number; fon
   const x = plate.x + width * 0.04;
   const nameY = plate.y + width * 0.1;
   const bottomY = plate.y + plate.h - width * 0.035;
+  const maxW = plate.x + plate.w - x - width * 0.035;
   return (
     <>
       <RoundedRect x={plate.x} y={plate.y} width={plate.w} height={plate.h} r={width * 0.04} color="rgba(255,255,255,0.84)" />
-      <Text x={x} y={nameY} text={card.name} font={fonts.name} color={TEXT.name} />
-      <Text x={x} y={nameY + width * 0.065} text={card.subtitle} font={fonts.small} color={TEXT.subtitle} />
+      <Text x={x} y={nameY} text={card.name} font={fitFont(fonts.name, card.name, maxW)} color={TEXT.name} />
+      <Text x={x} y={nameY + width * 0.065} text={card.subtitle} font={fitFont(fonts.small, card.subtitle, maxW)} color={TEXT.subtitle} />
       <Text x={x} y={bottomY} text={formatCardNumber(card.number)} font={fonts.tiny} color={TEXT.number} />
       <Pips card={card} right={plate.x + plate.w - width * 0.035} baseline={bottomY} width={width} />
     </>

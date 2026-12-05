@@ -7,6 +7,7 @@ import { CARD_ASPECT, useCardFonts } from '@/features/cards/card-face';
 import { CardThumbnail } from '@/features/cards/card-thumbnail';
 import { formatPercent, rarityPips } from '@/features/cards/format';
 import { feel } from '@/features/feel/haptics';
+import { Font } from '@/features/fonts/fonts';
 import { formatSpan } from '@/features/time/countdown';
 import { pigIn } from '@/game/card-set';
 import { copiesOf } from '@/game/collection';
@@ -53,6 +54,7 @@ export function PigPanel({ cardId, now, onClose }: PigPanelProps) {
   const left = timeToEvolve(pig, set, rules, now);
   const ready = left === 0;
   const canGrow = needed !== null && canEvolveFurther(set, card);
+  // What it could become: cards not found yet count as one choice, so they aren't given away (or listed three times).
   const odds = canGrow
     ? evolveOdds(
         set,
@@ -60,9 +62,14 @@ export function PigPanel({ cardId, now, onClose }: PigPanelProps) {
         breeding,
         herd.map((p) => p.cardId),
       )
-        .sort((a, b) => b.chance - a.chance || a.card.number - b.card.number)
-        .slice(0, LISTED)
     : [];
+  const unfoundChance = odds.filter((o) => copiesOf(collection, o.card.id) === 0).reduce((sum, o) => sum + o.chance, 0);
+  const choices = [
+    ...(unfoundChance > 0 ? [{ label: 'a card you haven’t found', chance: unfoundChance }] : []),
+    ...odds.filter((o) => copiesOf(collection, o.card.id) > 0).map((o) => ({ label: o.card.name, chance: o.chance })),
+  ]
+    .sort((a, b) => b.chance - a.chance)
+    .slice(0, LISTED);
 
   const evolve = () => {
     const evolved = useGameStore.getState().evolve(cardId);
@@ -133,12 +140,9 @@ export function PigPanel({ cardId, now, onClose }: PigPanelProps) {
         </View>
       </View>
 
-      {odds.length > 0 && (
+      {choices.length > 0 && (
         <Text style={styles.odds} numberOfLines={2}>
-          Could become:{' '}
-          {odds
-            .map((o) => `${copiesOf(collection, o.card.id) > 0 ? o.card.name : 'one you haven’t found'} ${formatPercent(o.chance)}`)
-            .join(', ')}
+          Could become: {choices.map((c) => `${c.label} ${formatPercent(c.chance)}`).join(', ')}
         </Text>
       )}
 
@@ -177,16 +181,16 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', gap: 12 },
   body: { flex: 1, gap: 4 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  name: { color: BROWN, fontSize: 20, fontWeight: '800', flexShrink: 1 },
-  close: { color: MUTED, fontSize: 18, fontWeight: '700', paddingHorizontal: 4 },
-  detail: { color: MUTED, fontSize: 13, fontWeight: '500' },
+  name: { color: BROWN, fontSize: 20, fontFamily: Font.bold, flexShrink: 1 },
+  close: { color: MUTED, fontSize: 18, fontFamily: Font.semibold, paddingHorizontal: 4 },
+  detail: { color: MUTED, fontSize: 13, fontFamily: Font.regular },
   track: { height: 7, borderRadius: 4, backgroundColor: '#efdfcd', overflow: 'hidden', marginTop: 2 },
   fill: { height: '100%', borderRadius: 4, backgroundColor: '#c9a4f0' },
   fillReady: { backgroundColor: '#f2c94c' },
-  odds: { color: BROWN, fontSize: 13, fontWeight: '600' },
+  odds: { color: BROWN, fontSize: 13, fontFamily: Font.medium },
   actions: { flexDirection: 'row', gap: 8, justifyContent: 'flex-end' },
   evolve: { backgroundColor: ACCENT, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999 },
-  evolveText: { color: 'white', fontSize: 15, fontWeight: '800' },
+  evolveText: { color: 'white', fontSize: 15, fontFamily: Font.bold },
   secondary: {
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -195,5 +199,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e2c8b0',
   },
-  secondaryText: { color: '#5a3b2e', fontSize: 13, fontWeight: '700' },
+  secondaryText: { color: '#5a3b2e', fontSize: 13, fontFamily: Font.semibold },
 });

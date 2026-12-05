@@ -8,8 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { ItemCard, PigCard } from '@/features/cards/types';
+import { TestChip, TestRow, TestTools } from '@/features/dev/test-tools';
 import { feel } from '@/features/feel/haptics';
+import { Font } from '@/features/fonts/fonts';
 import { GoalsPill } from '@/features/goals/goals-pill';
+import { TreatsPill } from '@/features/treats/treats-pill';
 import { itemIn, pigIn, pigsOf } from '@/game/card-set';
 import { copiesOf } from '@/game/collection';
 import {
@@ -332,9 +335,7 @@ export function HerdScreen() {
             <Text style={styles.title}>Your herd</Text>
             <View style={styles.headerRight}>
               <GoalsPill />
-              <View style={styles.treats} accessibilityLabel={`${treats} treats`}>
-                <Text style={styles.treatsText}>🥕 {treats}</Text>
-              </View>
+              <TreatsPill />
             </View>
           </View>
           <EarningsBar />
@@ -510,23 +511,19 @@ export function HerdScreen() {
               </Pressable>
             )}
           </View>
-          <View style={styles.actions}>
-            <Pressable style={styles.chip} onPress={() => useGameStore.getState().rushHerd()} hitSlop={4}>
-              <Text style={styles.chipText}>Needs now</Text>
-            </Pressable>
-            <Pressable style={styles.chip} onPress={() => useGameStore.getState().rushZoomies()} hitSlop={4}>
-              <Text style={styles.chipText}>Zoomies now</Text>
-            </Pressable>
-            <Pressable
-              style={styles.chip}
-              onPress={() => {
-                useGameStore.getState().rushGrowth();
-                setNow(Date.now());
-              }}
-              hitSlop={4}>
-              <Text style={styles.chipText}>+12 hours</Text>
-            </Pressable>
-          </View>
+          <TestTools>
+            <TestRow>
+              <TestChip label="Needs now" onPress={() => useGameStore.getState().rushHerd()} />
+              <TestChip label="Zoomies now" onPress={() => useGameStore.getState().rushZoomies()} />
+              <TestChip
+                label="+12 hours"
+                onPress={() => {
+                  useGameStore.getState().rushGrowth();
+                  setNow(Date.now());
+                }}
+              />
+            </TestRow>
+          </TestTools>
         </>
       )}
 
@@ -540,16 +537,7 @@ const styles = StyleSheet.create({
   rootFullscreen: { paddingHorizontal: 8, gap: 8 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { color: BROWN, fontSize: 28, fontWeight: '800' },
-  treats: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.8)',
-    borderWidth: 1,
-    borderColor: '#efd9c2',
-  },
-  treatsText: { color: BROWN, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  title: { color: BROWN, fontSize: 28, fontFamily: Font.bold },
   penArea: { flex: 1, overflow: 'hidden', borderRadius: 24 },
   world: { position: 'absolute', left: 0, top: 0 },
   locked: { position: 'absolute', top: 0, alignItems: 'center', justifyContent: 'center', padding: 24 },
@@ -565,8 +553,8 @@ const styles = StyleSheet.create({
     borderColor: '#d8b994',
     backgroundColor: 'rgba(255,250,243,0.85)',
   },
-  lockedTitle: { color: BROWN, fontSize: 18, fontWeight: '800' },
-  lockedText: { color: MUTED, fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  lockedTitle: { color: BROWN, fontSize: 18, fontFamily: Font.bold },
+  lockedText: { color: MUTED, fontSize: 13, fontFamily: Font.medium, textAlign: 'center' },
   topRow: {
     position: 'absolute',
     top: 10,
@@ -598,7 +586,7 @@ const styles = StyleSheet.create({
   statusPillText: {
     color: 'white',
     fontSize: 13,
-    fontWeight: '800',
+    fontFamily: Font.bold,
     textAlign: 'center',
     backgroundColor: ACCENT,
     borderRadius: 14,
@@ -643,14 +631,14 @@ const styles = StyleSheet.create({
   spotText: {
     color: ACCENT,
     fontSize: 15,
-    fontWeight: '800',
+    fontFamily: Font.bold,
     backgroundColor: 'rgba(255,255,255,0.9)',
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 2,
     overflow: 'hidden',
   },
-  status: { color: BROWN, fontSize: 14, fontWeight: '600', textAlign: 'center', paddingHorizontal: 8, minHeight: 38 },
+  status: { color: BROWN, fontSize: 14, fontFamily: Font.medium, textAlign: 'center', paddingHorizontal: 8, minHeight: 38 },
   statusLink: { color: ACCENT, textDecorationLine: 'underline' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
   button: {
@@ -661,16 +649,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: ACCENT,
   },
-  buttonText: { color: ACCENT, fontSize: 14, fontWeight: '800' },
+  buttonText: { color: ACCENT, fontSize: 14, fontFamily: Font.bold },
   buttonOn: { backgroundColor: ACCENT },
   buttonOnText: { color: 'white' },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.7)',
-    borderWidth: 1,
-    borderColor: '#e2c8b0',
-  },
-  chipText: { color: '#5a3b2e', fontSize: 12, fontWeight: '600' },
 });

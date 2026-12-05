@@ -1,4 +1,4 @@
-import { Circle, DiscretePathEffect, Group, Oval, Path, Rect, RoundedRect } from '@shopify/react-native-skia';
+import { Circle, DiscretePathEffect, Group, Oval, Path, Rect, RoundedRect, Skia } from '@shopify/react-native-skia';
 import { useMemo, type ReactNode } from 'react';
 
 import { seededRandom } from '@/game/random';
@@ -52,6 +52,14 @@ const TUNNEL = 'M36 70 L150 62 C168 62 176 88 176 100 C176 112 168 124 150 124 L
 const TUNNEL_STRIPES =
   'M59.5 56 C53.5 80 53.5 108 59.5 130 L68.5 130 C62.5 108 62.5 80 68.5 56 Z M89.5 56 C83.5 80 83.5 108 89.5 130 L98.5 130 C92.5 108 92.5 80 98.5 56 Z M119.5 56 C113.5 80 113.5 108 119.5 130 L128.5 130 C122.5 108 122.5 80 128.5 56 Z';
 const HAMMOCK = 'M28 46 Q100 132 172 46 Q100 96 28 46 Z';
+const BOX_FLAPS = 'M46 58 L28 40 L84 40 L100 58 Z M100 58 L116 40 L172 40 L154 58 Z';
+const DOORWAY = 'M78 124 L78 102 C78 82 122 82 122 102 L122 124 Z';
+const PAPER_CREASES = 'M64 92 L76 100 L70 112 M84 82 L90 94 L102 96 M120 98 L130 108 L126 118 M136 96 L142 104';
+const CUCUMBER = 'M34 112 C40 92 104 84 128 92 C140 96 140 110 128 114 C104 122 46 124 34 112 Z';
+const FLEECE = 'M22 114 C40 100 160 100 178 114 L178 122 C160 134 40 134 22 122 Z';
+const FLEECE_FOLD = 'M150 104 C160 104 170 108 178 114 L178 122 C168 118 156 116 146 116 Z';
+const CASTLE =
+  'M34 124 L34 38 L42 38 L42 30 L50 30 L50 38 L56 38 L56 30 L64 30 L64 60 L76 60 L76 52 L84 52 L84 60 L96 60 L96 52 L104 52 L104 60 L116 60 L116 52 L124 52 L124 60 L136 60 L136 30 L144 30 L144 38 L150 38 L150 30 L158 30 L158 38 L166 38 L166 124 Z';
 
 const DRAW: Record<ItemKind, () => ReactNode> = {
   hay: () => (
@@ -172,7 +180,189 @@ const DRAW: Record<ItemKind, () => ReactNode> = {
       <Circle cx={172} cy={46} r={4} color="#a07a5a" />
     </>
   ),
+  box: () => (
+    <>
+      <Shadow x={36} w={128} />
+      <Path path={BOX_FLAPS} color="#c8955a" />
+      <Outline path={BOX_FLAPS} />
+      <RoundedRect x={46} y={58} width={108} height={66} r={4} color="#d9ab6e" />
+      <Rect x={95} y={58} width={10} height={22} color="#ecd09b" />
+      <RoundedRect x={46} y={58} width={108} height={66} r={4} color={OUTLINE} style="stroke" strokeWidth={2.2} />
+      <Path path={DOORWAY} color="#7a5236" />
+      <Outline path={DOORWAY} width={1.8} />
+    </>
+  ),
+  paperBall: () => (
+    <>
+      <Shadow x={46} w={110} />
+      {[
+        [80, 98, 28],
+        [130, 106, 20],
+      ].map(([cx, cy, r], i) => (
+        <Group key={i}>
+          <Circle cx={cx} cy={cy} r={r} color="#f8f3ea" />
+          <Circle cx={cx} cy={cy} r={r} color={OUTLINE} style="stroke" strokeWidth={2.2}>
+            <DiscretePathEffect length={7} deviation={2.6} seed={9 + i} />
+          </Circle>
+        </Group>
+      ))}
+      <Path path={PAPER_CREASES} color="#c9bca8" style="stroke" strokeWidth={1.8} strokeCap="round" strokeJoin="round" />
+    </>
+  ),
+  chewSticks: () => (
+    <>
+      <Shadow x={34} w={132} />
+      {[-0.12, 0.02, 0.14].map((turn, i) => (
+        <Group key={i} transform={[{ translateX: 100 }, { translateY: 108 - i * 9 }, { rotate: turn }]}>
+          <RoundedRect x={-62} y={-6} width={124} height={12} r={6} color={i % 2 ? '#9a6d45' : '#ad7f54'} />
+          <Circle cx={-58} cy={0} r={5} color="#e6caa0" />
+          <RoundedRect x={-62} y={-6} width={124} height={12} r={6} color={OUTLINE} style="stroke" strokeWidth={1.8} />
+        </Group>
+      ))}
+      <RoundedRect x={92} y={78} width={14} height={40} r={4} color="#e3bf6e" />
+      <Path path="M92 88 L106 92 M92 100 L106 104" color="#c79a45" style="stroke" strokeWidth={1.6} />
+    </>
+  ),
+  cucumber: () => (
+    <>
+      <Shadow x={30} w={150} />
+      <Path path={CUCUMBER} color="#5f9e4a" />
+      <Path path="M50 104 L58 104 M72 100 L80 100 M94 98 L102 98 M114 100 L120 100" color="#8cc46e" style="stroke" strokeWidth={2.4} strokeCap="round" />
+      <Outline path={CUCUMBER} />
+      {[
+        [140, 110],
+        [160, 116],
+        [150, 94],
+      ].map(([cx, cy], i) => (
+        <Group key={i}>
+          <Circle cx={cx} cy={cy} r={15} color="#6aa752" />
+          <Circle cx={cx} cy={cy} r={12} color="#d6eeae" />
+          <Circle cx={cx - 4} cy={cy - 2} r={1.6} color="#a9cf83" />
+          <Circle cx={cx + 4} cy={cy - 2} r={1.6} color="#a9cf83" />
+          <Circle cx={cx} cy={cy + 4} r={1.6} color="#a9cf83" />
+          <Circle cx={cx} cy={cy} r={15} color={OUTLINE} style="stroke" strokeWidth={2} />
+        </Group>
+      ))}
+    </>
+  ),
+  hayRack: () => (
+    <>
+      <Shadow x={34} w={132} />
+      <Rect x={46} y={60} width={8} height={64} color="#a86f3c" />
+      <Rect x={146} y={60} width={8} height={64} color="#a86f3c" />
+      <RoundedRect x={42} y={58} width={116} height={56} r={4} color="#d29a60" />
+      <Path path={HAY_MOUND} color="#e8c871" transform={[{ translateX: 18 }, { translateY: -6 }, { scale: 0.82 }]} />
+      <Path
+        path="M58 58 C64 46 74 42 84 44 M92 56 C100 44 112 40 124 46 M118 58 C126 50 136 50 142 56"
+        color="#c79a45"
+        style="stroke"
+        strokeWidth={2}
+        strokeCap="round"
+      />
+      {[54, 72, 90, 108, 126, 144].map((bx) => (
+        <Rect key={bx} x={bx - 3} y={58} width={6} height={56} color="#a86f3c" />
+      ))}
+      <RoundedRect x={42} y={58} width={116} height={56} r={4} color={OUTLINE} style="stroke" strokeWidth={2.2} />
+      <Rect x={42} y={104} width={116} height={10} color="#b97f47" />
+    </>
+  ),
+  bridge: () => <Bridge />,
+  fleece: () => (
+    <>
+      <Path path={FLEECE} color="#f6b9c9" />
+      <Group clip={FLEECE}>
+        {Array.from({ length: 12 }, (_, i) => (
+          <Circle key={i} cx={34 + (i % 6) * 26 + (i > 5 ? 13 : 0)} cy={i > 5 ? 120 : 110} r={3.4} color="#ffffff" opacity={0.85} />
+        ))}
+      </Group>
+      <Path path={FLEECE_FOLD} color="#e79fb3" />
+      <Outline path={FLEECE} />
+      <Outline path={FLEECE_FOLD} width={1.8} />
+    </>
+  ),
+  cuddleCup: () => (
+    <>
+      <Shadow x={30} w={140} />
+      <Oval x={28} y={74} width={144} height={54} color="#9f8bd9" />
+      <Oval x={46} y={80} width={108} height={30} color="#eee6fd" />
+      <Group clip={Skia.RRectXY(Skia.XYWHRect(46, 80, 108, 30), 54, 15)}>
+        {Array.from({ length: 6 }, (_, i) => (
+          <Circle key={i} cx={58 + i * 17} cy={96 + (i % 2) * 6} r={3} color="#c9b9f2" />
+        ))}
+      </Group>
+      <Oval x={46} y={80} width={108} height={30} color={OUTLINE} style="stroke" strokeWidth={1.8} />
+      <Oval x={28} y={74} width={144} height={54} color={OUTLINE} style="stroke" strokeWidth={2.2} />
+    </>
+  ),
+  herbs: () => <Herbs />,
+  castle: () => (
+    <>
+      <Shadow x={26} w={150} />
+      <Path path={CASTLE} color="#d9ab6e" />
+      <Rect x={34} y={38} width={30} height={86} color="#cc9a5c" />
+      <Rect x={136} y={38} width={30} height={86} color="#cc9a5c" />
+      <Outline path={CASTLE} />
+      <Path path="M64 60 L64 124 M136 60 L136 124" color={OUTLINE} style="stroke" strokeWidth={1.6} opacity={0.6} />
+      <Path path={DOORWAY} color="#7a5236" />
+      <Outline path={DOORWAY} width={1.8} />
+      <Path path="M49 62 L49 78 M151 62 L151 78" color="#7a5236" style="stroke" strokeWidth={5} strokeCap="round" />
+      <Path path="M151 30 L151 6" color={OUTLINE} style="stroke" strokeWidth={2.2} strokeCap="round" />
+      <Path path="M151 6 L172 12 L151 18 Z" color="#f28fb0" />
+    </>
+  ),
 };
+
+/** A slatted wooden bridge arching over the floor, seen from the side. */
+function Bridge() {
+  const slats = useMemo(
+    () =>
+      Array.from({ length: 11 }, (_, i) => {
+        const t = i / 10;
+        const angle = Math.cos(Math.PI * t) * -0.95;
+        return { x: 30 + 140 * t, y: 116 - 58 * Math.sin(Math.PI * t), angle };
+      }),
+    [],
+  );
+  return (
+    <>
+      <Shadow x={24} w={152} />
+      <Path path="M30 116 Q100 0 170 116" color="#8a6a4a" style="stroke" strokeWidth={2} opacity={0.7} />
+      {slats.map((slat, i) => (
+        <Group key={i} transform={[{ translateX: slat.x }, { translateY: slat.y }, { rotate: slat.angle }]}>
+          <RoundedRect x={-7} y={-6} width={14} height={20} r={3} color={i % 2 ? '#b98451' : '#cf9a62'} />
+          <RoundedRect x={-7} y={-6} width={14} height={20} r={3} color={OUTLINE} style="stroke" strokeWidth={1.6} />
+        </Group>
+      ))}
+    </>
+  );
+}
+
+/** A wooden planter of fresh herbs: parsley, mint and coriander. */
+function Herbs() {
+  const leaves = useMemo(() => {
+    const rand = seededRandom(41);
+    return Array.from({ length: 30 }, (_, i) => ({
+      x: 52 + rand() * 96,
+      y: 56 + rand() * 38,
+      r: 7 + rand() * 6,
+      color: ['#5fa64a', '#7cc263', '#4f8f3e'][i % 3],
+    }));
+  }, []);
+  return (
+    <>
+      <Shadow x={34} w={132} />
+      <Path path="M70 96 L66 70 M100 96 L100 60 M130 96 L136 68" color="#4f8f3e" style="stroke" strokeWidth={2.4} strokeCap="round" />
+      {leaves.map((leaf, i) => (
+        <Circle key={i} cx={leaf.x} cy={leaf.y} r={leaf.r} color={leaf.color}>
+          <DiscretePathEffect length={4} deviation={2} seed={i} />
+        </Circle>
+      ))}
+      <RoundedRect x={40} y={92} width={120} height={32} r={4} color="#b98451" />
+      <Path path="M40 103 L160 103 M40 114 L160 114" color="#9a6b3f" style="stroke" strokeWidth={1.6} />
+      <RoundedRect x={40} y={92} width={120} height={32} r={4} color={OUTLINE} style="stroke" strokeWidth={2.2} />
+    </>
+  );
+}
 
 function Pellets() {
   const dots = useMemo(() => {

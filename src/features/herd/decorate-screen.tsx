@@ -8,6 +8,7 @@ import { CardRow, rowsOf } from '@/features/cards/card-row';
 import { CardThumbnail } from '@/features/cards/card-thumbnail';
 import type { ItemCard } from '@/features/cards/types';
 import { feel } from '@/features/feel/haptics';
+import { Font } from '@/features/fonts/fonts';
 import { itemIn, itemsOf } from '@/game/card-set';
 import { copiesOf } from '@/game/collection';
 import { comfortOf, freeCopies, penComfort } from '@/game/herd';
@@ -108,6 +109,9 @@ export function DecorateScreen({ spot }: { spot: number }) {
           </View>
         }
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+        initialNumToRender={5}
+        maxToRenderPerBatch={4}
+        windowSize={5}
       />
     </View>
   );
@@ -121,9 +125,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fdf3e7' },
   content: { paddingHorizontal: PADDING, paddingTop: 12 },
   header: { gap: 8, marginBottom: 16 },
-  title: { color: BROWN, fontSize: 28, fontWeight: '800' },
-  lead: { color: MUTED, fontSize: 14, fontWeight: '500', lineHeight: 20 },
-  empty: { color: '#b0967f', fontSize: 14, marginTop: 8 },
+  title: { color: BROWN, fontSize: 28, fontFamily: Font.bold },
+  lead: { color: MUTED, fontSize: 14, fontFamily: Font.regular, lineHeight: 20 },
+  empty: { fontFamily: Font.regular, color: '#b0967f', fontSize: 14, marginTop: 8 },
   clear: {
     alignSelf: 'flex-start',
     paddingHorizontal: 14,
@@ -133,7 +137,7 @@ const styles = StyleSheet.create({
     borderColor: ACCENT,
     backgroundColor: 'white',
   },
-  clearText: { color: ACCENT, fontSize: 13, fontWeight: '800' },
+  clearText: { color: ACCENT, fontSize: 13, fontFamily: Font.bold },
   hit: { ...StyleSheet.absoluteFill, alignItems: 'center' },
   here: { borderWidth: 3, borderColor: ACCENT },
   dimmed: { backgroundColor: 'rgba(253,243,231,0.6)' },
@@ -146,13 +150,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  badgeText: { color: 'white', fontSize: 11, fontWeight: '800' },
+  badgeText: { color: 'white', fontSize: 11, fontFamily: Font.bold },
   left: {
     position: 'absolute',
     bottom: 6,
     color: BROWN,
     fontSize: 11,
-    fontWeight: '800',
+    fontFamily: Font.bold,
     backgroundColor: 'rgba(255,255,255,0.9)',
     borderRadius: 999,
     paddingHorizontal: 8,

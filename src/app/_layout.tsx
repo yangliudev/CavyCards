@@ -1,7 +1,14 @@
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+
+import { useFontsReady } from '@/features/fonts/fonts';
+
+// The splash screen stays up until the app's fonts are loaded.
+SplashScreen.preventAutoHideAsync();
 
 // Keep the tabs underneath a card opened straight from a link.
 export const unstable_settings = {
@@ -11,6 +18,12 @@ export const unstable_settings = {
 const BACKGROUND = '#fdf3e7';
 
 export default function RootLayout() {
+  const fontsReady = useFontsReady();
+  useEffect(() => {
+    if (fontsReady) SplashScreen.hideAsync();
+  }, [fontsReady]);
+  if (!fontsReady) return null;
+
   return (
     <GestureHandlerRootView style={styles.root}>
       <StatusBar style="dark" />

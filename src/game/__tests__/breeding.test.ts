@@ -4,8 +4,11 @@ import { copiesOf, type Collection } from '../collection';
 import { breed, newGame, type GameState } from '../game-state';
 import { seededRandom } from '../random';
 import { BREEDING_RULES, GAME_RULES } from '../rules';
+import { PLACEHOLDER_SET } from '../sets/placeholder-set';
 
-const set = GAME_RULES.set;
+// A small set keeps these exact: the real set's cards are checked in set.test.ts.
+const RULES = { ...GAME_RULES, set: PLACEHOLDER_SET };
+const set = RULES.set;
 const card = (id: string) => {
   const found = pigIn(set, id);
   if (!found) throw new Error(`no guinea pig ${id}`);
@@ -108,11 +111,11 @@ describe('spares for breeding', () => {
 });
 
 describe('breed', () => {
-  const withCollection = (collection: Collection): GameState => ({ ...newGame(GAME_RULES, 0), collection });
+  const withCollection = (collection: Collection): GameState => ({ ...newGame(RULES, 0), collection });
 
   it('uses one spare of each parent and adds the baby', () => {
     const before = withCollection({ oreo: 2, pepper: 2 });
-    const result = breed(before, GAME_RULES, ['oreo', 'pepper'], 0, seededRandom(1));
+    const result = breed(before, RULES, ['oreo', 'pepper'], 0, seededRandom(1));
     if (!result) throw new Error('expected a baby');
     const { state, baby } = result;
     const after = (id: string) => copiesOf(state.collection, id);
@@ -122,7 +125,7 @@ describe('breed', () => {
   });
 
   it('can use two spares of one card', () => {
-    const result = breed(withCollection({ oreo: 3 }), GAME_RULES, ['oreo', 'oreo'], 0, seededRandom(2));
+    const result = breed(withCollection({ oreo: 3 }), RULES, ['oreo', 'oreo'], 0, seededRandom(2));
     if (!result) throw new Error('expected a baby');
     const oreos = copiesOf(result.state.collection, 'oreo');
     expect(oreos).toBe(result.baby.card.id === 'oreo' ? 2 : 1);
@@ -130,13 +133,13 @@ describe('breed', () => {
 
   it('never uses a last copy', () => {
     const state = withCollection({ oreo: 2, pepper: 1 });
-    expect(breed(state, GAME_RULES, ['oreo', 'pepper'], 0, seededRandom(3))).toBeNull();
-    expect(breed(withCollection({ oreo: 2 }), GAME_RULES, ['oreo', 'oreo'], 0, seededRandom(3))).toBeNull();
+    expect(breed(state, RULES, ['oreo', 'pepper'], 0, seededRandom(3))).toBeNull();
+    expect(breed(withCollection({ oreo: 2 }), RULES, ['oreo', 'oreo'], 0, seededRandom(3))).toBeNull();
   });
 
   it('adds a new baby to the herd, but not a copy the player already had', () => {
     for (let seed = 0; seed < 20; seed++) {
-      const result = breed(withCollection({ oreo: 2, pepper: 2 }), GAME_RULES, ['oreo', 'pepper'], 5, seededRandom(seed));
+      const result = breed(withCollection({ oreo: 2, pepper: 2 }), RULES, ['oreo', 'pepper'], 5, seededRandom(seed));
       if (!result) throw new Error('expected a baby');
       const herdIds = result.state.herd.map((pig) => pig.cardId);
       expect(herdIds).toEqual(result.baby.isNew ? [result.baby.card.id] : []);
@@ -144,15 +147,15 @@ describe('breed', () => {
   });
 
   it("refuses cards that aren't in the set, and items", () => {
-    expect(breed(withCollection({ ghost: 5, oreo: 5 }), GAME_RULES, ['ghost', 'oreo'], 0, seededRandom(4))).toBeNull();
-    expect(breed(withCollection({ 'hay-pile': 5, oreo: 5 }), GAME_RULES, ['hay-pile', 'oreo'], 0, seededRandom(4))).toBeNull();
+    expect(breed(withCollection({ ghost: 5, oreo: 5 }), RULES, ['ghost', 'oreo'], 0, seededRandom(4))).toBeNull();
+    expect(breed(withCollection({ 'hay-pile': 5, oreo: 5 }), RULES, ['hay-pile', 'oreo'], 0, seededRandom(4))).toBeNull();
   });
 
   it('marks a baby the player never had as new', () => {
     // Every other card owned: whatever the baby is, only a Pip is new.
     const all = Object.fromEntries(set.cards.filter((c) => c.id !== 'pip').map((c) => [c.id, 3]));
     for (let seed = 0; seed < 50; seed++) {
-      const result = breed(withCollection(all), GAME_RULES, ['oreo', 'pepper'], 0, seededRandom(seed));
+      const result = breed(withCollection(all), RULES, ['oreo', 'pepper'], 0, seededRandom(seed));
       if (!result) throw new Error('expected a baby');
       expect(result.baby.isNew).toBe(result.baby.card.id === 'pip');
     }

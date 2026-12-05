@@ -3,10 +3,12 @@ import { useMemo } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { StatusBarBackdrop } from '@/components/status-bar-backdrop';
 import { useCardFonts, type CardFonts } from '@/features/cards/card-face';
 import { CardRow, rowsOf } from '@/features/cards/card-row';
 import { CardThumbnail } from '@/features/cards/card-thumbnail';
 import type { CardDef } from '@/features/cards/types';
+import { Font } from '@/features/fonts/fonts';
 import { pigSpares } from '@/game/breeding';
 import { copiesOf, progressInSet, type Collection } from '@/game/collection';
 import { GAME_RULES } from '@/game/rules';
@@ -17,6 +19,7 @@ import { EmptySlot } from './empty-slot';
 const COLUMNS = 3;
 const GAP = 10;
 const PADDING = 16;
+const PAGE = '#fdf3e7';
 /** Keeps cards a sensible size on tablets. */
 const MAX_CARD_WIDTH = 160;
 
@@ -64,6 +67,7 @@ export function BinderScreen() {
         maxToRenderPerBatch={4}
         windowSize={5}
       />
+      <StatusBarBackdrop color={PAGE} />
     </View>
   );
 }
@@ -86,6 +90,7 @@ function BinderRow({ cards, collection, cardW, fonts }: BinderRowProps) {
       columns={COLUMNS}
       cardW={cardW}
       gap={GAP}
+      drawKey={cards.map((card) => `${card.id}:${copiesOf(collection, card.id) > 0 ? 'owned' : 'missing'}`).join(',')}
       renderCard={(card) =>
         copiesOf(collection, card.id) > 0 ? (
           <CardThumbnail card={card} width={cardW} fonts={fonts} />
@@ -115,15 +120,15 @@ function BinderRow({ cards, collection, cardW, fonts }: BinderRowProps) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#fdf3e7' },
+  root: { flex: 1, backgroundColor: PAGE },
   content: { paddingHorizontal: PADDING, paddingBottom: 24 },
   header: { gap: 6, marginBottom: 18 },
-  title: { color: '#4a3128', fontSize: 28, fontWeight: '800' },
-  setName: { color: '#8a6f5c', fontSize: 15, fontWeight: '600' },
+  title: { color: '#4a3128', fontSize: 28, fontFamily: Font.bold },
+  setName: { color: '#8a6f5c', fontSize: 15, fontFamily: Font.medium },
   track: { height: 8, borderRadius: 4, backgroundColor: '#efdfcd', overflow: 'hidden', marginTop: 6 },
   fill: { height: '100%', borderRadius: 4, backgroundColor: '#e8a07e' },
-  count: { color: '#8a6f5c', fontSize: 13, fontWeight: '500' },
-  empty: { color: '#b0967f', fontSize: 13, marginTop: 4 },
+  count: { color: '#8a6f5c', fontSize: 13, fontFamily: Font.regular },
+  empty: { fontFamily: Font.regular, color: '#b0967f', fontSize: 13, marginTop: 4 },
   hit: { ...StyleSheet.absoluteFill },
   pressed: { backgroundColor: 'rgba(90,59,46,0.12)' },
   copies: {
@@ -137,5 +142,5 @@ const styles = StyleSheet.create({
     backgroundColor: '#5a3b2e',
     alignItems: 'center',
   },
-  copiesText: { color: 'white', fontSize: 12, fontWeight: '700' },
+  copiesText: { color: 'white', fontSize: 12, fontFamily: Font.semibold },
 });

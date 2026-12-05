@@ -21,9 +21,12 @@ import type { Tilt } from '@/features/cards/card-view';
 import type { CardDef } from '@/features/cards/types';
 import { useCardArt } from '@/features/cards/use-card-art';
 import { useDeviceTilt } from '@/features/cards/use-device-tilt';
+import { TestChip, TestRow, TestTools } from '@/features/dev/test-tools';
 import { feel } from '@/features/feel/haptics';
+import { Font } from '@/features/fonts/fonts';
 import { GoalsPill } from '@/features/goals/goals-pill';
 import { Countdown } from '@/features/time/countdown';
+import { TreatsPill } from '@/features/treats/treats-pill';
 import { progressInSet } from '@/game/collection';
 import type { OpenedPack } from '@/game/game-state';
 import { GAME_RULES, PACK_SIZE } from '@/game/rules';
@@ -353,6 +356,8 @@ export function PackOpeningScreen() {
           <Group opacity={sealedOpacity}>
             <SealedPack
               layout={layout}
+              design={GAME_RULES.set.pack}
+              packSize={PACK_SIZE}
               tilt={deviceTilt}
               clock={clock}
               tear={tear}
@@ -397,40 +402,38 @@ export function PackOpeningScreen() {
         </Canvas>
       </GestureDetector>
 
-      <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
-        <FrameStats tiltSource={tiltSource} />
-        {(uiPhase === Phase.Sealed || uiPhase === Phase.Done) && (
-          <View style={styles.status}>
-            <Pressable
-              style={styles.status}
-              onPress={() => router.push('/odds')}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityHint="Shows the pack odds">
-              <Text style={styles.statusStrong}>
-                {uiPhase === Phase.Done ? (
-                  newCardsLabel(pack?.newCardIds.length ?? 0)
-                ) : supply.ready > 0 ? (
-                  `${supply.ready} free ${supply.ready === 1 ? 'pack' : 'packs'} ready`
-                ) : supply.nextPackAt !== null ? (
-                  <>
-                    Free pack in <Countdown to={supply.nextPackAt} />
-                  </>
-                ) : (
-                  'No free packs'
-                )}
-              </Text>
-              <Text style={styles.statusText}>
-                🥕 {treats} · {progress.owned} / {progress.total} collected
-              </Text>
-              <Text style={styles.statusLink}>Pack odds ›</Text>
-            </Pressable>
-            <View style={styles.goals}>
-              <GoalsPill />
-            </View>
+      {(uiPhase === Phase.Sealed || uiPhase === Phase.Done) && (
+        <View style={[styles.top, { top: insets.top + 12 }]} pointerEvents="box-none">
+          <Pressable
+            style={styles.status}
+            onPress={() => router.push('/odds')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityHint="Shows the pack odds">
+            <Text style={styles.statusStrong}>
+              {uiPhase === Phase.Done ? (
+                newCardsLabel(pack?.newCardIds.length ?? 0)
+              ) : supply.ready > 0 ? (
+                `${supply.ready} free ${supply.ready === 1 ? 'pack' : 'packs'} ready`
+              ) : supply.nextPackAt !== null ? (
+                <>
+                  Free pack in <Countdown to={supply.nextPackAt} />
+                </>
+              ) : (
+                'No free packs'
+              )}
+            </Text>
+            <Text style={styles.statusText}>
+              {progress.owned} / {progress.total} collected
+            </Text>
+            <Text style={styles.statusLink}>Pack odds ›</Text>
+          </Pressable>
+          <View style={styles.pills}>
+            <GoalsPill />
+            <TreatsPill />
           </View>
-        )}
-      </View>
+        </View>
+      )}
 
       {pack?.lucky && uiPhase !== Phase.Sealed && (
         <Animated.View entering={ZoomIn.springify()} style={[styles.lucky, { top: insets.top + 96 }]} pointerEvents="none">
@@ -459,25 +462,24 @@ export function PackOpeningScreen() {
                 : ' '}
           </Text>
         )}
-        <View style={styles.toggles}>
-          <Chip label="Cached art" on={cachedArt} onPress={toggle(setCachedArt, cachedArt)} />
-          <Chip label="All holo" on={allHolo} onPress={toggle(setAllHolo, allHolo)} />
-          <Chip
-            label="3× confetti"
-            on={moreConfetti}
-            onPress={toggle(setMoreConfetti, moreConfetti, (v) => particleCount.set(v ? MAX_PARTICLES : NORMAL_PARTICLES))}
-          />
-          <Chip
-            label="Auto-sway"
-            on={autoSwayOn}
-            onPress={toggle(setAutoSwayOn, autoSwayOn, (v) => autoSway.set(v))}
-          />
-        </View>
-        <View style={styles.toggles}>
-          <Chip label="Refill packs" on={false} onPress={() => useGameStore.getState().refillPacks()} />
-          <Chip label="Add treats" on={false} onPress={() => useGameStore.getState().addTreats()} />
-          <Chip label="Reset save" on={false} onPress={resetSave} />
-        </View>
+        <TestTools>
+          <FrameStats tiltSource={tiltSource} />
+          <TestRow>
+            <TestChip label="Cached art" on={cachedArt} onPress={toggle(setCachedArt, cachedArt)} />
+            <TestChip label="All holo" on={allHolo} onPress={toggle(setAllHolo, allHolo)} />
+            <TestChip
+              label="3× confetti"
+              on={moreConfetti}
+              onPress={toggle(setMoreConfetti, moreConfetti, (v) => particleCount.set(v ? MAX_PARTICLES : NORMAL_PARTICLES))}
+            />
+            <TestChip label="Auto-sway" on={autoSwayOn} onPress={toggle(setAutoSwayOn, autoSwayOn, (v) => autoSway.set(v))} />
+          </TestRow>
+          <TestRow>
+            <TestChip label="Refill packs" onPress={() => useGameStore.getState().refillPacks()} />
+            <TestChip label="Add treats" onPress={() => useGameStore.getState().addTreats()} />
+            <TestChip label="Reset save" onPress={resetSave} />
+          </TestRow>
+        </TestTools>
       </View>
     </View>
   );
@@ -488,19 +490,11 @@ function newCardsLabel(count: number): string {
   return count === 1 ? '1 new card' : `${count} new cards`;
 }
 
-function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={[styles.chip, on && styles.chipOn]} hitSlop={4}>
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fdf3e7' },
-  top: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between' },
-  status: { alignItems: 'flex-end' },
-  goals: { marginTop: 8 },
+  top: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
+  status: { flexShrink: 1, gap: 1 },
+  pills: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lucky: {
     position: 'absolute',
     alignSelf: 'center',
@@ -511,24 +505,12 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#f2c94c',
   },
-  luckyText: { color: '#8a5a12', fontSize: 18, fontWeight: '800' },
-  statusStrong: { color: '#5a3b2e', fontSize: 13, fontWeight: '700' },
-  statusText: { color: '#8a6f5c', fontSize: 12, fontWeight: '500' },
-  statusLink: { color: '#c0603f', fontSize: 12, fontWeight: '700', marginTop: 2 },
+  luckyText: { color: '#8a5a12', fontSize: 18, fontFamily: Font.bold },
+  statusStrong: { color: '#5a3b2e', fontSize: 16, fontFamily: Font.bold },
+  statusText: { color: '#8a6f5c', fontSize: 13, fontFamily: Font.medium },
+  statusLink: { color: '#c0603f', fontSize: 13, fontFamily: Font.semibold, marginTop: 2 },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', gap: 12 },
-  hint: { color: '#8a6f5c', fontSize: 15, fontWeight: '500', textAlign: 'center', paddingHorizontal: 24 },
-  button: { backgroundColor: '#e8a07e', paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999 },
-  buttonText: { color: 'white', fontSize: 16, fontWeight: '700' },
-  toggles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 12 },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#e2c8b0',
-    backgroundColor: 'rgba(255,255,255,0.6)',
-  },
-  chipOn: { backgroundColor: '#5a3b2e', borderColor: '#5a3b2e' },
-  chipText: { color: '#5a3b2e', fontSize: 12, fontWeight: '600' },
-  chipTextOn: { color: 'white' },
+  hint: { color: '#8a6f5c', fontSize: 15, fontFamily: Font.regular, textAlign: 'center', paddingHorizontal: 24 },
+  button: { backgroundColor: '#c0603f', paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999 },
+  buttonText: { color: 'white', fontSize: 16, fontFamily: Font.semibold },
 });

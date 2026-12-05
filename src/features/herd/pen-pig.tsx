@@ -14,6 +14,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import type { PigCard } from '@/features/cards/types';
 import { feel } from '@/features/feel/haptics';
+import { Font } from '@/features/fonts/fonts';
 import type { Need } from '@/game/herd';
 
 import { ART_ASPECT, floorTop } from './pen';
@@ -302,7 +303,10 @@ export function PenPig({
         </GestureDetector>
       </Animated.View>
 
-      <Animated.View pointerEvents="none" style={[styles.pig, { width: pigW, height: pigH, zIndex: OVERLAY_Z }, overlayStyle]}>
+      {/* A zoomies tag or a reaction sits above other guinea pigs' bubbles, so it's never hidden. */}
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.pig, { width: pigW, height: pigH, zIndex: zooming || reaction ? OVERLAY_Z + 1 : OVERLAY_Z }, overlayStyle]}>
         <Animated.Text style={[styles.puff, { top: pigH * 0.35 }, puffStyle]}>💨</Animated.Text>
         <View style={[styles.meterTrack, { top: -10, left: pigW * 0.2, width: pigW * 0.6 }]}>
           <Animated.View style={[styles.meterFill, meterStyle]} />
@@ -354,15 +358,15 @@ const styles = StyleSheet.create({
   },
   bubbleIcon: { fontSize: 20 },
   readyBubble: { borderColor: '#f2c94c', backgroundColor: '#fff8dc' },
-  happy: { position: 'absolute', top: -2, color: '#e2577a', fontSize: 15, fontWeight: '800' },
-  heart: { color: '#e2577a', fontSize: 22, fontWeight: '700' },
+  happy: { position: 'absolute', top: -2, color: '#e2577a', fontSize: 15, fontFamily: Font.bold },
+  heart: { color: '#e2577a', fontSize: 22, fontFamily: Font.semibold },
   meterTrack: { position: 'absolute', height: 6, borderRadius: 3, overflow: 'hidden' },
   meterFill: { height: '100%', borderRadius: 3, backgroundColor: '#e2577a' },
   zoomTag: { position: 'absolute', alignItems: 'center' },
   zoomText: {
     color: 'white',
     fontSize: 13,
-    fontWeight: '800',
+    fontFamily: Font.bold,
     backgroundColor: '#c0603f',
     borderRadius: 999,
     paddingHorizontal: 10,
@@ -370,7 +374,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   reaction: { position: 'absolute', top: -46, alignItems: 'center' },
-  hearts: { color: '#e2577a', fontSize: 18, fontWeight: '700', marginBottom: 2 },
+  hearts: { color: '#e2577a', fontSize: 18, fontFamily: Font.semibold, marginBottom: 2 },
   reactionPill: { backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  reactionText: { color: '#5a3b2e', fontSize: 14, fontWeight: '800' },
+  reactionText: { color: '#5a3b2e', fontSize: 14, fontFamily: Font.bold },
 });

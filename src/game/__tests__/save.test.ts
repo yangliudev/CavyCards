@@ -42,6 +42,19 @@ describe('loading a saved game', () => {
     expect(state.pen[0]).toBe('hay-pile');
   });
 
+  it('upgrades a version 5 save, moving renamed cards to their new ids', () => {
+    const v5 = {
+      ...newGame(rules, 0),
+      collection: { oreo: 1, biscuit: 2 },
+      herd: [{ cardId: 'oreo', need: null, needAt: 5, happyUntil: 0, grown: 0 }],
+      lastShow: null,
+      rosettes: {},
+    };
+    const state = load({ state: v5, version: 5 });
+    expect(state.collection).toEqual({ cookie: 1, biscuit: 2 });
+    expect(state.herd.map((pig) => pig.cardId)).toEqual(['cookie']);
+  });
+
   it('upgrades a version 3 save', () => {
     const state = load({ state: { collection: { biscuit: 1 }, treats: 4 }, version: 3 });
     expect(state.collection).toEqual({ biscuit: 1 });

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloseButton } from '@/components/close-button';
 import { CardInfo } from '@/features/cards/card-info';
 import { FLIP_IN_MS, TiltingCard } from '@/features/cards/tilting-card';
+import { Font } from '@/features/fonts/fonts';
 import { copiesOf } from '@/game/collection';
 import { GAME_RULES } from '@/game/rules';
 import { useGameStore } from '@/game/store';
@@ -61,7 +62,7 @@ export function BabyScreen({ cardId, isNew, kicker = 'It’s a baby!' }: { cardI
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fdf3e7' },
-  kicker: { color: '#e2577a', fontSize: 22, fontWeight: '800', textAlign: 'center', marginTop: 8 },
+  kicker: { color: '#e2577a', fontSize: 22, fontFamily: Font.bold, textAlign: 'center', marginTop: 8 },
   stage: { flex: 1 },
   info: { gap: 18 },
   done: {
@@ -73,5 +74,5 @@ const styles = StyleSheet.create({
     backgroundColor: '#c0603f',
   },
   donePressed: { opacity: 0.85 },
-  doneText: { color: 'white', fontSize: 17, fontWeight: '800' },
+  doneText: { color: 'white', fontSize: 17, fontFamily: Font.bold },
 });

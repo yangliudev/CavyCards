@@ -19,7 +19,7 @@ export function formatLeft(ms: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
-/** The next local midnight after `now`: when daily goals and the show reset. */
+/** The next local midnight after `now`: when daily goals reset. */
 export function nextMidnight(now: number): number {
   const d = new Date(now);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();

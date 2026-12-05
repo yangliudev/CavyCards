@@ -6,6 +6,7 @@ import { CloseButton } from '@/components/close-button';
 import { formatCardNumber } from '@/features/cards/card-face';
 import { formatPercent, rarityPips } from '@/features/cards/format';
 import type { CardDef, Rarity } from '@/features/cards/types';
+import { Font } from '@/features/fonts/fonts';
 import { babyRarityOdds } from '@/game/breeding';
 import { cardsByRarity, RARITIES } from '@/game/card-set';
 import { copiesOf } from '@/game/collection';
@@ -36,7 +37,7 @@ function describeEvery(ms: number): string {
   return Number.isInteger(hours) ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : `${Math.round(ms / 60_000)} minutes`;
 }
 
-function describeEarning({ timer, treats, herd, goals, show }: GameRules): string[] {
+function describeEarning({ timer, treats, herd, goals }: GameRules): string[] {
   const { perHour, comfort, perComfort, storeMs } = herd.earning;
   const rates = RARITIES.map((r) => perHour[r]);
   const comforts = RARITIES.map((r) => comfort[r]);
@@ -46,7 +47,7 @@ function describeEarning({ timer, treats, herd, goals, show }: GameRules): strin
     `Extra packs cost ${treats.packPrice} treats. Your herd earns them on its own: each guinea pig ${Math.min(...rates)} to ${Math.max(...rates)} treats an hour, more for rarer ones. They wait in the pen to be collected, up to ${describeEvery(storeMs)}' worth.`,
     `Items in the pen add ${Math.min(...comforts)} to ${Math.max(...comforts)} comfort each, by rarity, and every point of comfort makes the herd earn ${Math.round(perComfort * 100)}% more.`,
     `A guinea pig given what it wants is happy for ${describeEvery(herd.happy.perNeedMs)} more, and happy guinea pigs earn and grow ${Math.round(herd.happy.boost * 100)}% faster. After ${describeEvery(Math.min(...grows))} to ${describeEvery(Math.max(...grows))} in the herd, by rarity, a guinea pig can evolve into a rarer one like it.`,
-    `Daily goals pay ${goals.reward} treats each, and ${goals.bonus} more for finishing all ${goals.perDay}. The Cavy Show pays ${show.prizes.join(', ').replace(/, (\d+)$/, ' or $1')} treats by place.`,
+    `Daily goals pay ${goals.reward} treats each, and ${goals.bonus} more for finishing all ${goals.perDay}.`,
   ];
 }
 
@@ -221,8 +222,8 @@ const FAINT = '#b0967f';
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fdf3e7' },
   content: { paddingHorizontal: 20, paddingTop: 12, gap: 14 },
-  title: { color: BROWN, fontSize: 28, fontWeight: '800' },
-  lead: { color: MUTED, fontSize: 15, fontWeight: '600', marginTop: -8 },
+  title: { color: BROWN, fontSize: 28, fontFamily: Font.bold },
+  lead: { color: MUTED, fontSize: 15, fontFamily: Font.medium, marginTop: -8 },
   section: {
     backgroundColor: 'rgba(255,255,255,0.65)',
     borderRadius: 16,
@@ -231,20 +232,20 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 8,
   },
-  sectionTitle: { color: BROWN, fontSize: 17, fontWeight: '700', marginBottom: 2 },
-  body: { color: BROWN, fontSize: 15, flexShrink: 1 },
-  value: { color: BROWN, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  note: { color: MUTED, fontSize: 13 },
+  sectionTitle: { color: BROWN, fontSize: 17, fontFamily: Font.semibold, marginBottom: 2 },
+  body: { fontFamily: Font.regular, color: BROWN, fontSize: 15, flexShrink: 1 },
+  value: { color: BROWN, fontSize: 15, fontFamily: Font.semibold, fontVariant: ['tabular-nums'] },
+  note: { fontFamily: Font.regular, color: MUTED, fontSize: 13 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
   tableRow: { flexDirection: 'row', alignItems: 'center' },
-  cellLabel: { flex: 1.4, color: BROWN, fontSize: 14, fontWeight: '600' },
-  cell: { flex: 1, color: BROWN, fontSize: 14, textAlign: 'right', fontVariant: ['tabular-nums'] },
-  headerText: { color: MUTED, fontSize: 11, fontWeight: '600' },
+  cellLabel: { flex: 1.4, color: BROWN, fontSize: 14, fontFamily: Font.medium },
+  cell: { fontFamily: Font.regular, flex: 1, color: BROWN, fontSize: 14, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  headerText: { color: MUTED, fontSize: 11, fontFamily: Font.medium },
   guarantee: { gap: 2 },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  cardNumber: { width: 58, color: MUTED, fontSize: 13, fontVariant: ['tabular-nums'] },
-  cardName: { flex: 1, color: BROWN, fontSize: 15, fontWeight: '600' },
-  unknown: { color: FAINT, fontWeight: '400', fontStyle: 'italic' },
+  cardNumber: { fontFamily: Font.regular, width: 58, color: MUTED, fontSize: 13, fontVariant: ['tabular-nums'] },
+  cardName: { flex: 1, color: BROWN, fontSize: 15, fontFamily: Font.medium },
+  unknown: { color: FAINT, fontFamily: Font.regular, fontStyle: 'italic' },
   cardPips: { color: '#e2577a', fontSize: 11, letterSpacing: 1 },
-  cardValue: { width: 56, color: BROWN, fontSize: 15, fontWeight: '700', textAlign: 'right', fontVariant: ['tabular-nums'] },
+  cardValue: { width: 56, color: BROWN, fontSize: 15, fontFamily: Font.semibold, textAlign: 'right', fontVariant: ['tabular-nums'] },
 });

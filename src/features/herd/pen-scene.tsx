@@ -170,7 +170,7 @@ export function PenScene({ width, height, areas, open, scrollX, items, pigs, pig
     for (let a = open; a < areas; a++) canvas.drawRect(Skia.XYWHRect(a * width, 0, width, height), paint);
 
     return recorder.finishRecordingAsPicture();
-  }, [width, height, worldW, wallH, areas, open, strands, items, pigs, pigW, pigH]);
+  });
 
   return (
     <Canvas style={{ width, height }}>

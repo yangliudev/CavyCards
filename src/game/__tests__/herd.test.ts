@@ -30,7 +30,7 @@ import {
   type HerdRules,
 } from '../herd';
 import { seededRandom } from '../random';
-import { GAME_RULES } from '../rules';
+import { PLACEHOLDER_SET } from '../sets/placeholder-set';
 
 const HOUR = 3_600_000;
 const rules: HerdRules = {
@@ -48,7 +48,8 @@ const rules: HerdRules = {
   },
   growMs: { 1: 10 * HOUR, 2: 20 * HOUR },
 };
-const set = GAME_RULES.set;
+// A small set keeps these exact: the real set's cards are checked in set.test.ts.
+const set = PLACEHOLDER_SET;
 // From the placeholder set: guinea pigs of rarity 1, 2 and 3, and items of rarity 1 and 3.
 const COMMON = 'biscuit';
 const UNCOMMON = 'nutmeg';

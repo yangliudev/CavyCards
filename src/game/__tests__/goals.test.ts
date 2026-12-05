@@ -20,7 +20,6 @@ const rules: GoalRules = {
     { kind: 'pet', target: 2 },
     { kind: 'open', target: 2 },
     { kind: 'breed', target: 1 },
-    { kind: 'show', target: 1 },
   ],
 };
 const at = (day: number, hour = 9) => new Date(2026, 11, day, hour).getTime();

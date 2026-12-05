@@ -6,8 +6,8 @@
  * one drawing per kind of item.
  */
 
-/** Hair type. Decides the silhouette and hair overlay. Subset for the render test. */
-export type Breed = 'american' | 'abyssinian' | 'peruvian' | 'teddy' | 'skinny';
+/** Hair type. Decides the silhouette and hair overlay. */
+export type Breed = 'american' | 'abyssinian' | 'teddy' | 'peruvian' | 'silkie' | 'texel' | 'coronet' | 'skinny';
 
 /** Coat pattern. Decides which colored patches are clipped onto the coat. */
 export type CoatPattern =
@@ -18,7 +18,8 @@ export type CoatPattern =
   | 'tortAndWhite'
   | 'roan'
   | 'dalmatian'
-  | 'agouti';
+  | 'agouti'
+  | 'brindle';
 
 /** Card finish. Rarity comes from finishes, not from costlier art. */
 export type Finish = 'plain' | 'goldFrame' | 'holo' | 'fullArt';
@@ -53,10 +54,18 @@ interface CardBase {
   finish: Finish;
 }
 
-/** A guinea pig card: it can live in the herd, breed, evolve and enter shows. */
+/**
+ * A guinea pig doing something, drawn on its card: full-art cards are named
+ * for these behaviors. Only the card shows it; in the herd it's like any other.
+ */
+export type Pose = 'popcorn' | 'zoomies' | 'wheek' | 'rumble' | 'flop' | 'purr';
+
+/** A guinea pig card: it can live in the herd, breed and evolve. */
 export interface PigCard extends CardBase {
   kind: 'pig';
   look: PigLook;
+  /** What it's doing on its card; standing still if not given. */
+  pose?: Pose;
 }
 
 /** Something for the pen. Decides the drawing. */
@@ -70,7 +79,17 @@ export type ItemKind =
   | 'willowBall'
   | 'hideyHouse'
   | 'tunnel'
-  | 'hammock';
+  | 'hammock'
+  | 'box'
+  | 'paperBall'
+  | 'chewSticks'
+  | 'cucumber'
+  | 'hayRack'
+  | 'bridge'
+  | 'fleece'
+  | 'cuddleCup'
+  | 'herbs'
+  | 'castle';
 
 /** An item card: it decorates the herd's pen, and rarer items make it comfier. */
 export interface ItemCard extends CardBase {

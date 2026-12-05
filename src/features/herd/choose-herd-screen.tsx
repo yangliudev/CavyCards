@@ -7,6 +7,7 @@ import { CardRow, rowsOf } from '@/features/cards/card-row';
 import { CardThumbnail } from '@/features/cards/card-thumbnail';
 import type { PigCard } from '@/features/cards/types';
 import { feel } from '@/features/feel/haptics';
+import { Font } from '@/features/fonts/fonts';
 import { useNow } from '@/features/time/use-now';
 import { pigsOf } from '@/game/card-set';
 import { copiesOf } from '@/game/collection';
@@ -135,6 +136,9 @@ export function ChooseHerdScreen() {
           </View>
         }
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+        initialNumToRender={5}
+        maxToRenderPerBatch={4}
+        windowSize={5}
       />
     </View>
   );
@@ -148,9 +152,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fdf3e7' },
   content: { paddingHorizontal: PADDING, paddingTop: 12 },
   header: { gap: 6, marginBottom: 16 },
-  title: { color: BROWN, fontSize: 28, fontWeight: '800' },
-  lead: { color: MUTED, fontSize: 14, fontWeight: '500', lineHeight: 20 },
-  empty: { color: '#b0967f', fontSize: 14, marginTop: 8 },
+  title: { color: BROWN, fontSize: 28, fontFamily: Font.bold },
+  lead: { color: MUTED, fontSize: 14, fontFamily: Font.regular, lineHeight: 20 },
+  empty: { fontFamily: Font.regular, color: '#b0967f', fontSize: 14, marginTop: 8 },
   hit: { ...StyleSheet.absoluteFill, alignItems: 'center' },
   chosen: { borderWidth: 3, borderColor: ACCENT },
   dimmed: { backgroundColor: 'rgba(253,243,231,0.45)' },
@@ -163,7 +167,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  badgeText: { color: 'white', fontSize: 11, fontWeight: '800' },
+  badgeText: { color: 'white', fontSize: 11, fontFamily: Font.bold },
   growTrack: {
     position: 'absolute',
     bottom: 8,

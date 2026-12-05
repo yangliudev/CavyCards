@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CloseButton } from '@/components/close-button';
 import { CardInfo } from '@/features/cards/card-info';
 import { TiltingCard } from '@/features/cards/tilting-card';
+import { Font } from '@/features/fonts/fonts';
 import { copiesOf } from '@/game/collection';
 import { GAME_RULES } from '@/game/rules';
 import { useGameStore } from '@/game/store';
@@ -42,7 +43,7 @@ export function CardDetailScreen({ cardId }: { cardId: string }) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fdf3e7' },
   stage: { flex: 1 },
-  hint: { color: '#b0967f', fontSize: 13, marginTop: 12, textAlign: 'center' },
+  hint: { fontFamily: Font.regular, color: '#b0967f', fontSize: 13, marginTop: 12, textAlign: 'center' },
   missing: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  missingText: { color: '#8a6f5c', fontSize: 15, fontWeight: '500' },
+  missingText: { color: '#8a6f5c', fontSize: 15, fontFamily: Font.regular },
 });

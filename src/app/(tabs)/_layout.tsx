@@ -1,5 +1,6 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 
+import { Font } from '@/features/fonts/fonts';
 import { useHerdView } from '@/features/herd/herd-view';
 
 const COLORS = {
@@ -18,7 +19,11 @@ export default function TabsLayout() {
       backgroundColor={COLORS.bar}
       indicatorColor={COLORS.indicator}
       iconColor={{ default: COLORS.idle, selected: COLORS.active }}
-      labelStyle={{ default: { color: COLORS.idle }, selected: { color: COLORS.active } }}>
+      labelVisibilityMode="labeled"
+      labelStyle={{
+        default: { color: COLORS.idle, fontFamily: Font.medium },
+        selected: { color: COLORS.active, fontFamily: Font.semibold },
+      }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Packs</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="rectangle.stack.fill" md="style" />
@@ -26,10 +31,6 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="herd">
         <NativeTabs.Trigger.Label>Herd</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="pawprint.fill" md="pets" />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="show">
-        <NativeTabs.Trigger.Label>Show</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="trophy.fill" md="emoji_events" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="binder">
         <NativeTabs.Trigger.Label>Binder</NativeTabs.Trigger.Label>

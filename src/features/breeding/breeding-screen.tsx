@@ -4,11 +4,13 @@ import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { StatusBarBackdrop } from '@/components/status-bar-backdrop';
 import { CARD_ASPECT, useCardFonts, type CardFonts } from '@/features/cards/card-face';
 import { CardRow, rowsOf } from '@/features/cards/card-row';
 import { CardThumbnail } from '@/features/cards/card-thumbnail';
 import { formatPercent, rarityPips } from '@/features/cards/format';
 import type { PigCard } from '@/features/cards/types';
+import { Font } from '@/features/fonts/fonts';
 import { babyOdds, coveredBySpares, pigSpares } from '@/game/breeding';
 import { pigIn, pigsOf } from '@/game/card-set';
 import { copiesOf, sparesOf, type Collection } from '@/game/collection';
@@ -18,6 +20,7 @@ import { useGameStore } from '@/game/store';
 const COLUMNS = 3;
 const GAP = 10;
 const PADDING = 16;
+const PAGE = '#fdf3e7';
 const MAX_CARD_WIDTH = 160;
 const MAX_PARENT_WIDTH = 150;
 /** The likeliest babies are listed by name; the rest share one line. */
@@ -150,6 +153,7 @@ export function BreedingScreen() {
         maxToRenderPerBatch={4}
         windowSize={5}
       />
+      <StatusBarBackdrop color={PAGE} />
     </View>
   );
 }
@@ -278,11 +282,11 @@ function BabyPanel({ a, b, collection, onBreed }: BabyPanelProps) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#fdf3e7' },
+  root: { flex: 1, backgroundColor: PAGE },
   content: { paddingHorizontal: PADDING, paddingBottom: 24 },
   header: { gap: 12, marginBottom: 14 },
-  title: { color: BROWN, fontSize: 28, fontWeight: '800' },
-  lead: { color: MUTED, fontSize: 15, fontWeight: '500', marginTop: -6 },
+  title: { color: BROWN, fontSize: 28, fontFamily: Font.bold },
+  lead: { color: MUTED, fontSize: 15, fontFamily: Font.regular, marginTop: -6 },
   parents: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 4 },
   heart: { color: PINK, fontSize: 22 },
   slot: {
@@ -293,8 +297,8 @@ const styles = StyleSheet.create({
     borderColor: '#dcc5ae',
     backgroundColor: '#f4e7d9',
   },
-  slotPlus: { color: FAINT, fontSize: 32, fontWeight: '300' },
-  slotText: { color: FAINT, fontSize: 14, fontWeight: '600' },
+  slotPlus: { color: FAINT, fontSize: 32, fontFamily: Font.regular },
+  slotText: { color: FAINT, fontSize: 14, fontFamily: Font.medium },
   slotPressed: { opacity: 0.8 },
   remove: {
     position: 'absolute',
@@ -307,8 +311,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  removeText: { color: 'white', fontSize: 16, fontWeight: '700', marginTop: -2 },
-  hint: { color: MUTED, fontSize: 14, textAlign: 'center' },
+  removeText: { color: 'white', fontSize: 16, fontFamily: Font.semibold, marginTop: -2 },
+  hint: { fontFamily: Font.regular, color: MUTED, fontSize: 14, textAlign: 'center' },
   panel: {
     backgroundColor: 'rgba(255,255,255,0.65)',
     borderRadius: 16,
@@ -318,20 +322,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  newLabel: { flex: 1, color: BROWN, fontSize: 16, fontWeight: '700' },
-  newValue: { color: PINK, fontSize: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  note: { color: MUTED, fontSize: 13 },
-  panelTitle: { color: MUTED, fontSize: 13, fontWeight: '700', marginTop: 6 },
-  babyName: { flex: 1, color: BROWN, fontSize: 15, fontWeight: '600' },
-  unknown: { color: FAINT, fontWeight: '400', fontStyle: 'italic' },
+  newLabel: { flex: 1, color: BROWN, fontSize: 16, fontFamily: Font.semibold },
+  newValue: { color: PINK, fontSize: 20, fontFamily: Font.bold, fontVariant: ['tabular-nums'] },
+  note: { fontFamily: Font.regular, color: MUTED, fontSize: 13 },
+  panelTitle: { color: MUTED, fontSize: 13, fontFamily: Font.semibold, marginTop: 6 },
+  babyName: { flex: 1, color: BROWN, fontSize: 15, fontFamily: Font.medium },
+  unknown: { color: FAINT, fontFamily: Font.regular, fontStyle: 'italic' },
   pips: { color: PINK, fontSize: 11, letterSpacing: 1 },
-  value: { width: 56, color: BROWN, fontSize: 15, fontWeight: '700', textAlign: 'right', fontVariant: ['tabular-nums'] },
+  value: { width: 56, color: BROWN, fontSize: 15, fontFamily: Font.semibold, textAlign: 'right', fontVariant: ['tabular-nums'] },
   breed: { marginTop: 10, borderRadius: 999, paddingVertical: 14, alignItems: 'center', backgroundColor: ACCENT },
   breedPressed: { opacity: 0.85 },
-  breedText: { color: 'white', fontSize: 17, fontWeight: '800' },
+  breedText: { color: 'white', fontSize: 17, fontFamily: Font.bold },
   linkWrap: { alignSelf: 'center' },
-  link: { color: ACCENT, fontSize: 13, fontWeight: '700' },
-  sectionTitle: { color: BROWN, fontSize: 17, fontWeight: '700', marginTop: 8 },
+  link: { color: ACCENT, fontSize: 13, fontFamily: Font.semibold },
+  sectionTitle: { color: BROWN, fontSize: 17, fontFamily: Font.semibold, marginTop: 8 },
   hit: { ...StyleSheet.absoluteFill },
   chosen: { borderWidth: 3, borderColor: PINK },
   pressed: { backgroundColor: 'rgba(90,59,46,0.12)' },
@@ -345,5 +349,5 @@ const styles = StyleSheet.create({
     backgroundColor: '#5a3b2e',
   },
   badgeChosen: { backgroundColor: PINK },
-  badgeText: { color: 'white', fontSize: 11, fontWeight: '700' },
+  badgeText: { color: 'white', fontSize: 11, fontFamily: Font.semibold },
 });

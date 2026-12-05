@@ -1,7 +1,7 @@
 import { isPig, type CardDef, type PigCard, type Rarity } from '@/features/cards/types';
 
 import { canBreed, drawBaby, pigSpares } from './breeding';
-import { pigIn, pigsOf } from './card-set';
+import { cardIn, itemIn, pigIn } from './card-set';
 import { addCards, copiesOf, newCardIds, progressInSet, removeCopies, type Collection } from './collection';
 import { drawPack, NO_PACKS_YET, type PacksSince } from './draw-pack';
 import { drawEvolution } from './evolve';
@@ -13,7 +13,6 @@ import {
   evolveInHerd,
   fitPen,
   herdRoom,
-  isHappy,
   isVeggie,
   joinHerd,
   meetNeed,
@@ -32,8 +31,6 @@ import {
 import { fullTimer, takePack, type PackTimer } from './pack-timer';
 import type { Rng } from './random';
 import type { GameRules } from './rules';
-import { judge, placeAmong, prizeFor, remarkFor, showClass, showOfDay, type ShowResult } from './show';
-import { dayKey } from './treats';
 
 /** Everything saved on the device. Plain JSON, so it can be persisted as is. */
 export interface GameState {
@@ -52,10 +49,6 @@ export interface GameState {
   earnings: Earnings;
   zoomies: ZoomiesState;
   goals: DailyGoals;
-  /** The most recent show the player entered, or null before the first. */
-  lastShow: ShowResult | null;
-  /** Places won at shows, per card: [firsts, seconds, thirds]. */
-  rosettes: Readonly<Record<string, readonly [number, number, number]>>;
 }
 
 export interface OpenedPack {
@@ -83,8 +76,6 @@ export function newGame(rules: GameRules, now: number): GameState {
     earnings: { waiting: 0, at: now },
     zoomies: NO_ZOOMIES,
     goals: NO_GOALS,
-    lastShow: null,
-    rosettes: {},
   };
 }
 
@@ -99,8 +90,6 @@ function canDo(state: GameState, rules: GameRules): (kind: GoalKind) => boolean 
         return state.herd.length > 0;
       case 'breed':
         return pigSpares(state.collection, rules.set) >= 2;
-      case 'show':
-        return pigsOf(rules.set).some((card) => copiesOf(state.collection, card.id) > 0);
       case 'newCard': {
         const { owned, total } = progressInSet(state.collection, rules.set);
         return owned < total;
@@ -386,62 +375,6 @@ export function claim(state: GameState, rules: GameRules, kind: GoalKind | 'bonu
   return { state: { ...state, goals: claimed.goals, treats: state.treats + claimed.treats }, treats: claimed.treats };
 }
 
-/** Whether the player has already entered today's show. */
-export function enteredShowToday(state: GameState, now: number): boolean {
-  return state.lastShow?.day === dayKey(now);
-}
-
-/**
- * Enters one of the player's guinea pigs in today's show and judges it. It
- * gets a bonus if it lives in the herd and is happy. Returns null, changing
- * nothing, if they don't own it, it's an item, or they already entered today.
- */
-export function enterShow(
-  state: GameState,
-  rules: GameRules,
-  cardId: string,
-  now: number,
-  rng: Rng,
-): { state: GameState; result: ShowResult } | null {
-  const card = pigIn(rules.set, cardId);
-  if (!card || copiesOf(state.collection, cardId) === 0 || enteredShowToday(state, now)) return null;
-
-  const day = dayKey(now);
-  const today = showOfDay(day, rules.set, rules.show);
-  const cls = showClass(today.classId);
-  if (!cls) return null;
-  const pig = state.herd.find((p) => p.cardId === cardId);
-  const score = judge(card, pig ? isHappy(pig, now) : false, cls, rules.show, rng);
-  const place = placeAmong(score.total, today.rivals);
-  const treats = prizeFor(place, rules.show);
-  const result: ShowResult = {
-    day,
-    classId: cls.id,
-    cardId,
-    score,
-    place,
-    rivals: today.rivals,
-    treats,
-    remark: remarkFor(card, score, cls, rng),
-  };
-
-  const won = state.rosettes[cardId] ?? [0, 0, 0];
-  const rosettes =
-    place <= 3
-      ? { ...state.rosettes, [cardId]: won.map((n, i) => (i === place - 1 ? n + 1 : n)) as [number, number, number] }
-      : state.rosettes;
-  return {
-    state: {
-      ...state,
-      treats: state.treats + treats,
-      lastShow: result,
-      rosettes,
-      goals: progress(state, rules, [['show', 1]], now, rng),
-    },
-    result,
-  };
-}
-
 /** Testing aid: the herd earns and grows as if `ms` had passed (everyone counts as content). */
 export function fastForward(state: GameState, rules: GameRules, ms: number, now: number): GameState {
   const before = accrued(state, rules, now);
@@ -467,8 +400,6 @@ export interface SavedVersion2 extends SavedVersion1 {
 export interface SavedVersion3 extends SavedVersion2 {
   zoomies?: ZoomiesState;
   goals?: DailyGoals;
-  lastShow?: (Omit<ShowResult, 'score'> & { score: Omit<ShowResult['score'], 'carePoints'> & { friendshipPoints?: number } }) | null;
-  rosettes?: GameState['rosettes'];
 }
 
 const NEEDS: readonly string[] = ['carrot', 'lettuce', 'pepper', 'pets'];
@@ -497,9 +428,6 @@ export function fromOldSave(saved: SavedVersion3, rules: GameRules, now: number)
           grown: 0,
         }))
     : joinHerd([], owned, room, now);
-  const lastShow = saved.lastShow
-    ? { ...saved.lastShow, score: { ...saved.lastShow.score, carePoints: saved.lastShow.score.friendshipPoints ?? 0 } }
-    : null;
   return {
     ...newGame(rules, now),
     collection,
@@ -510,8 +438,6 @@ export function fromOldSave(saved: SavedVersion3, rules: GameRules, now: number)
     herd,
     zoomies: saved.zoomies ?? NO_ZOOMIES,
     goals: saved.goals ?? NO_GOALS,
-    lastShow,
-    rosettes: saved.rosettes ?? {},
   };
 }
 
@@ -520,16 +446,86 @@ export function fromOldSave(saved: SavedVersion3, rules: GameRules, now: number)
  * pen gets empty spots for the areas it didn't have. Everything else carries
  * over as it was.
  */
-export function fromVersion4Save(saved: GameState, rules: GameRules): GameState {
+export function fromVersion4Save(saved: SavedVersion5, rules: GameRules): SavedVersion5 {
   return { ...saved, pen: fitPen(saved.pen ?? [], rules.herd) };
 }
 
-/** The version of the saved game's shape. Raise it, and handle the old one below, whenever GameState changes. */
-export const SAVE_VERSION = 5;
+/** A save from version 5: it had the Cavy Show, and the placeholder cards. */
+export interface SavedVersion5 extends Omit<GameState, 'goals'> {
+  goals: Omit<DailyGoals, 'kinds' | 'claimed' | 'progress'> & {
+    kinds: string[];
+    claimed: string[];
+    progress: Partial<Record<string, number>>;
+  };
+  lastShow?: unknown;
+  rosettes?: unknown;
+}
 
-/** Brings a save of any earlier version up to the current shape. */
+/** Cards whose id changed when the placeholder cards became the first real set: old id, new id. */
+const RENAMED_CARDS: Readonly<Record<string, string>> = { oreo: 'cookie' };
+
+/**
+ * Upgrades a version 5 save. The Cavy Show is gone, so its results go, and
+ * so does a goal to enter it from today's goals. The placeholder cards became
+ * the first real set: a renamed card keeps its copies, its place in the herd
+ * and its spot in the pen under its new id, and a card the set doesn't have
+ * is dropped from all three. The real set opens the pen's areas later, so a
+ * herd bigger than the room it has now keeps the guinea pigs that joined first.
+ */
+export function fromVersion5Save(saved: SavedVersion5, rules: GameRules): GameState {
+  const rename = (id: string) => RENAMED_CARDS[id] ?? id;
+
+  const collection: Record<string, number> = {};
+  for (const [id, copies] of Object.entries(saved.collection ?? {})) {
+    const to = rename(id);
+    if (cardIn(rules.set, to)) collection[to] = (collection[to] ?? 0) + copies;
+  }
+  const herd = (saved.herd ?? [])
+    .map((pig) => ({ ...pig, cardId: rename(pig.cardId) }))
+    .filter((pig) => pigIn(rules.set, pig.cardId))
+    .slice(0, herdRoom(collection, rules.set, rules.herd));
+  const pen = fitPen(
+    (saved.pen ?? []).map((id) => (id !== null && itemIn(rules.set, rename(id)) ? rename(id) : null)),
+    rules.herd,
+  );
+  const zooming = saved.zoomies?.current;
+  const zoomies = zooming && herd.some((pig) => pig.cardId === rename(zooming.cardId))
+    ? { ...saved.zoomies, current: { ...zooming, cardId: rename(zooming.cardId) } }
+    : { ...(saved.zoomies ?? NO_ZOOMIES), current: null };
+
+  const kept = (kind: string): kind is GoalKind => kind !== 'show';
+  const old = saved.goals ?? NO_GOALS;
+  const progress: DailyGoals['progress'] = {};
+  for (const [kind, n] of Object.entries(old.progress)) if (kept(kind)) progress[kind] = n;
+  const goals: DailyGoals = {
+    ...old,
+    kinds: old.kinds.filter(kept),
+    claimed: old.claimed.filter(kept),
+    progress,
+  };
+
+  return {
+    collection,
+    packTimer: saved.packTimer,
+    packsSince: saved.packsSince,
+    packsOpened: saved.packsOpened,
+    treats: saved.treats,
+    herd,
+    pen,
+    earnings: saved.earnings,
+    zoomies,
+    goals,
+  };
+}
+
+/** The version of the saved game's shape. Raise it, and handle the old one below, whenever GameState changes. */
+export const SAVE_VERSION = 6;
+
+/** Brings a save of any earlier version up to the current shape, one version at a time. */
 export function migrateSave(saved: unknown, version: number, rules: GameRules, now: number): GameState {
-  if (version < 4) return fromOldSave((saved ?? {}) as SavedVersion3, rules, now);
-  if (version < 5) return fromVersion4Save(saved as GameState, rules);
+  let state = saved as SavedVersion5;
+  if (version < 4) state = fromOldSave((saved ?? {}) as SavedVersion3, rules, now);
+  if (version < 5) state = fromVersion4Save(state, rules);
+  if (version < 6) return fromVersion5Save(state, rules);
   return saved as GameState;
 }

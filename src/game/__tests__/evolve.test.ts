@@ -2,8 +2,11 @@ import { pigIn, pigsOf } from '../card-set';
 import { canEvolveFurther, drawEvolution, evolveOdds } from '../evolve';
 import { seededRandom } from '../random';
 import { GAME_RULES } from '../rules';
+import { PLACEHOLDER_SET } from '../sets/placeholder-set';
 
-const { set, breeding } = GAME_RULES;
+// A small set keeps these exact: the real set's cards are checked in set.test.ts.
+const { breeding } = GAME_RULES;
+const set = PLACEHOLDER_SET;
 const card = (id: string) => {
   const found = pigIn(set, id);
   if (!found) throw new Error(`no guinea pig ${id}`);

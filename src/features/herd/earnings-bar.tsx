@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
 
 import { feel } from '@/features/feel/haptics';
+import { Font } from '@/features/fonts/fonts';
 import { useNow } from '@/features/time/use-now';
 import { earningRate, earningsCapacity, penComfort } from '@/game/herd';
 import { GAME_RULES } from '@/game/rules';
@@ -53,9 +54,9 @@ export function EarningsBar({ compact = false }: { compact?: boolean }) {
 
   const detail =
     herd.length === 0
-      ? 'Guinea pigs in your herd earn treats on their own.'
+      ? 'Your herd earns treats on its own.'
       : full
-        ? 'The pen is full of treats. Collect them to keep earning.'
+        ? 'Full! Collect to keep earning.'
         : `${formatRate(rate)} treats an hour · comfort ${comfort} (+${Math.round(comfort * rules.earning.perComfort * 100)}%)`;
 
   const collectButton = (
@@ -105,7 +106,7 @@ export function EarningsBar({ compact = false }: { compact?: boolean }) {
         <View style={styles.track}>
           <View style={[styles.fill, full && styles.fillFull, { width: `${share * 100}%` }]} />
         </View>
-        <Text style={styles.detail} numberOfLines={1}>
+        <Text style={styles.detail} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
           {detail}
         </Text>
       </View>
@@ -127,15 +128,15 @@ const styles = StyleSheet.create({
     borderColor: '#efdfcd',
   },
   body: { flex: 1, gap: 4 },
-  amount: { color: BROWN, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  of: { color: MUTED, fontSize: 13, fontWeight: '600' },
+  amount: { color: BROWN, fontSize: 17, fontFamily: Font.bold, fontVariant: ['tabular-nums'] },
+  of: { color: MUTED, fontSize: 13, fontFamily: Font.medium },
   track: { height: 7, borderRadius: 4, backgroundColor: '#efdfcd', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 4, backgroundColor: '#e8a07e' },
   fillFull: { backgroundColor: '#7cbf6a' },
-  detail: { color: MUTED, fontSize: 12, fontWeight: '500' },
+  detail: { color: MUTED, fontSize: 12, fontFamily: Font.regular },
   collect: { backgroundColor: ACCENT, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999 },
   collectOff: { opacity: 0.4 },
-  collectText: { color: 'white', fontSize: 14, fontWeight: '800' },
+  collectText: { color: 'white', fontSize: 14, fontFamily: Font.bold },
   collectCompact: { paddingHorizontal: 12, paddingVertical: 6 },
   collectTextCompact: { fontSize: 13 },
   pill: {
@@ -150,9 +151,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#efdfcd',
   },
-  pillText: { color: BROWN, fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  pillText: { color: BROWN, fontSize: 15, fontFamily: Font.bold, fontVariant: ['tabular-nums'] },
   pillTrack: { width: 44, height: 6, borderRadius: 3, backgroundColor: '#efdfcd', overflow: 'hidden' },
   plus: { position: 'absolute', right: 20, top: -12 },
   plusCompact: { right: 10, top: 34 },
-  plusText: { color: ACCENT, fontSize: 16, fontWeight: '800' },
+  plusText: { color: ACCENT, fontSize: 16, fontFamily: Font.bold },
 });

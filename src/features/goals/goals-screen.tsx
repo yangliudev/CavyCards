@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CloseButton } from '@/components/close-button';
 import { feel } from '@/features/feel/haptics';
+import { Font } from '@/features/fonts/fonts';
 import { Countdown, nextMidnight } from '@/features/time/countdown';
 import { useNow } from '@/features/time/use-now';
 import { goalDone, goalTarget, type GoalKind } from '@/game/goals';
@@ -39,7 +40,6 @@ const GOALS: Record<GoalKind, { icon: string; label: (n: number) => string; go: 
   open: { icon: '🎴', label: (n) => (n === 1 ? 'Open a pack' : `Open ${n} packs`), go: '/', where: 'Packs' },
   newCard: { icon: '✨', label: () => 'Find a card you didn’t have', go: '/', where: 'Packs' },
   breed: { icon: '🍼', label: () => 'Breed a baby', go: '/breed', where: 'Breed' },
-  show: { icon: '🏅', label: () => 'Enter the Cavy Show', go: '/show', where: 'Show' },
 };
 
 /** Today's goals: progress, claiming each one's treats, and the bonus for all of them. */
@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fdf3e7' },
   content: { paddingHorizontal: 20, paddingTop: 12, gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: BROWN, fontSize: 28, fontWeight: '800' },
+  title: { color: BROWN, fontSize: 28, fontFamily: Font.bold },
   treats: {
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -166,8 +166,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#efd9c2',
   },
-  treatsText: { color: BROWN, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  lead: { color: MUTED, fontSize: 15, fontWeight: '600', marginTop: -4, fontVariant: ['tabular-nums'] },
+  treatsText: { color: BROWN, fontSize: 17, fontFamily: Font.bold, fontVariant: ['tabular-nums'] },
+  lead: { color: MUTED, fontSize: 15, fontFamily: Font.medium, marginTop: -4, fontVariant: ['tabular-nums'] },
   goal: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -182,15 +182,15 @@ const styles = StyleSheet.create({
   bonus: { borderStyle: 'dashed', borderColor: '#e2b48f' },
   icon: { fontSize: 28, width: 36, textAlign: 'center' },
   goalBody: { flex: 1, gap: 5 },
-  goalLabel: { color: BROWN, fontSize: 15, fontWeight: '700' },
+  goalLabel: { color: BROWN, fontSize: 15, fontFamily: Font.semibold },
   track: { height: 7, borderRadius: 4, backgroundColor: '#efdfcd', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 4, backgroundColor: '#e8a07e' },
   fillDone: { backgroundColor: '#7cbf6a' },
-  goalMeta: { color: MUTED, fontSize: 12, fontWeight: '500' },
+  goalMeta: { color: MUTED, fontSize: 12, fontFamily: Font.regular },
   claim: { backgroundColor: ACCENT, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999 },
-  claimText: { color: 'white', fontSize: 14, fontWeight: '800' },
-  claimedText: { color: '#5d9a4e', fontSize: 13, fontWeight: '700' },
-  goText: { color: ACCENT, fontSize: 13, fontWeight: '700' },
+  claimText: { color: 'white', fontSize: 14, fontFamily: Font.bold },
+  claimedText: { color: '#5d9a4e', fontSize: 13, fontFamily: Font.semibold },
+  goText: { color: ACCENT, fontSize: 13, fontFamily: Font.semibold },
   plus: { position: 'absolute', right: 18, top: -14 },
-  plusText: { color: ACCENT, fontSize: 16, fontWeight: '800' },
+  plusText: { color: ACCENT, fontSize: 16, fontFamily: Font.bold },
 });

@@ -3,12 +3,31 @@ import { isItem, isPig, type CardDef, type ItemCard, type PigCard, type Rarity }
 /** Every rarity, commonest first. */
 export const RARITIES: readonly Rarity[] = [1, 2, 3, 4, 5];
 
+/** Which illustration a set's packs carry. Each set brings its own. */
+export type PackArtKind = 'meetTheHerd';
+
+/** How a set's packs look: every set has its own stylized wrapper. */
+export interface PackDesign {
+  /** The set's name as printed on the pack, e.g. "MEET THE HERD". */
+  title: string;
+  /** Small print under the art, e.g. "Set 1 · 5 cards". */
+  subtitle: string;
+  /** Foil wrapper colors, blended diagonally. */
+  wrapper: readonly string[];
+  /** Ink for the title and the brand. */
+  ink: string;
+  /** The color of the label's emblem and its ring. */
+  emblem: { fill: string; ring: string };
+  art: PackArtKind;
+}
+
 /** A fixed, curated set of cards: the unit a player completes. */
 export interface CardSet {
   id: string;
   name: string;
   /** Guinea pigs and items together. Packs draw from all of them alike. */
   cards: readonly CardDef[];
+  pack: PackDesign;
 }
 
 export type CardsByRarity = Readonly<Record<Rarity, readonly CardDef[]>>;

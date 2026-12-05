@@ -10,7 +10,6 @@ import {
   claim,
   collect,
   decorate,
-  enterShow,
   evolve,
   fastForward,
   migrateSave,
@@ -28,7 +27,6 @@ import {
 import type { GoalKind } from './goals';
 import type { Need } from './herd';
 import { GAME_RULES } from './rules';
-import type { ShowResult } from './show';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -53,8 +51,6 @@ interface GameStore extends GameState {
   evolve: (cardId: string) => Evolved | null;
   /** Claims a finished goal (or 'bonus') and returns the treats, or null. */
   claim: (kind: GoalKind | 'bonus') => number | null;
-  /** Enters a guinea pig in today's show and returns the result, or null. */
-  enterShow: (cardId: string) => ShowResult | null;
   /** Brings needs and goals up to now; with `pen`, zoomies too. */
   settle: (pen?: boolean) => void;
   /** Testing aid: fills the free-pack timer. */
@@ -109,7 +105,6 @@ export const useGameStore = create<GameStore>()(
         decorate: (spot, cardId) => apply((s, now) => decorate(s, GAME_RULES, spot, cardId, now)) !== null,
         evolve: (cardId) => apply((s, now) => evolve(s, GAME_RULES, cardId, now, Math.random))?.evolved ?? null,
         claim: (kind) => apply((s, now) => claim(s, GAME_RULES, kind, now))?.treats ?? null,
-        enterShow: (cardId) => apply((s, now) => enterShow(s, GAME_RULES, cardId, now, Math.random))?.result ?? null,
         settle: (pen = false) => {
           const state = get();
           const next = settle(state, GAME_RULES, Date.now(), Math.random, pen);
@@ -149,8 +144,6 @@ export const useGameStore = create<GameStore>()(
         earnings: s.earnings,
         zoomies: s.zoomies,
         goals: s.goals,
-        lastShow: s.lastShow,
-        rosettes: s.rosettes,
       }),
     },
   ),

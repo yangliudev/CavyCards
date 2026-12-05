@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Font } from '@/features/fonts/fonts';
 import { comfortOf } from '@/game/herd';
 import { GAME_RULES } from '@/game/rules';
 
@@ -32,6 +33,6 @@ export function CardInfo({ card, copies }: { card: CardDef; copies: number }) {
 
 const styles = StyleSheet.create({
   info: { alignItems: 'center', gap: 4, paddingHorizontal: 24 },
-  name: { color: '#4a3128', fontSize: 24, fontWeight: '700' },
-  detail: { color: '#8a6f5c', fontSize: 15, fontWeight: '500', textAlign: 'center' },
+  name: { color: '#4a3128', fontSize: 24, fontFamily: Font.semibold },
+  detail: { color: '#8a6f5c', fontSize: 15, fontFamily: Font.regular, textAlign: 'center' },
 });

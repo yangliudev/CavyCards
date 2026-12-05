@@ -8,12 +8,11 @@ import {
   claim,
   collect,
   decorate,
-  enteredShowToday,
-  enterShow,
   evolve,
   fastForward,
   fromOldSave,
   fromVersion4Save,
+  fromVersion5Save,
   newGame,
   openPack,
   removeFromHerd,
@@ -23,10 +22,17 @@ import {
 import { herdRoom, type HerdPig } from '../herd';
 import { NO_GOALS, type GoalKind } from '../goals';
 import { seededRandom } from '../random';
-import { GAME_RULES } from '../rules';
+import { GAME_RULES, type GameRules } from '../rules';
+import { PLACEHOLDER_SET } from '../sets/placeholder-set';
 import { dayKey } from '../treats';
 
-const rules = GAME_RULES;
+// A small set keeps these exact: the real set's cards are checked in set.test.ts. Its 12
+// guinea pigs open the pen's areas sooner than the real set's 80.
+const rules: GameRules = {
+  ...GAME_RULES,
+  set: PLACEHOLDER_SET,
+  herd: { ...GAME_RULES.herd, areas: { ...GAME_RULES.herd.areas, openAt: [0, 8, 12] } },
+};
 const [biscuit, oreo] = rules.set.cards;
 
 describe('collection', () => {
@@ -286,8 +292,7 @@ describe('the herd', () => {
   });
 });
 
-describe('goals and the show', () => {
-  const rng = seededRandom(8);
+describe('goals', () => {
   const now = new Date(2026, 11, 4, 9).getTime();
 
   it('claims a finished goal for treats', () => {
@@ -300,41 +305,6 @@ describe('goals and the show', () => {
     expect(claimed?.state.treats).toBe(state.treats + rules.goals.reward);
     expect(claim(claimed!.state, rules, 'open', now)).toBeNull();
     expect(claim(claimed!.state, rules, 'bonus', now)?.treats).toBe(rules.goals.bonus);
-  });
-
-  it('enters an owned card in the show once a day', () => {
-    const state: GameState = { ...newGame(rules, now), collection: { [oreo.id]: 1 } };
-    const entered = enterShow(state, rules, oreo.id, now, rng);
-    if (!entered) throw new Error('expected a result');
-    const { result } = entered;
-    expect(result.day).toBe(dayKey(now));
-    expect(result.place).toBeGreaterThanOrEqual(1);
-    expect(result.place).toBeLessThanOrEqual(rules.show.rivals + 1);
-    expect(entered.state.treats).toBe(state.treats + result.treats);
-    expect(entered.state.lastShow).toEqual(result);
-    if (result.place <= 3) expect(entered.state.rosettes[oreo.id][result.place - 1]).toBe(1);
-    expect(enteredShowToday(entered.state, now)).toBe(true);
-    expect(enterShow(entered.state, rules, oreo.id, now, rng)).toBeNull();
-    expect(enterShow(entered.state, rules, oreo.id, now + 24 * 3600_000, rng)).not.toBeNull();
-  });
-
-  it("refuses a card the player doesn't own", () => {
-    expect(enterShow(newGame(rules, now), rules, oreo.id, now, rng)).toBeNull();
-  });
-
-  it('gives a bonus to a guinea pig that is happy in the herd', () => {
-    const base: GameState = { ...newGame(rules, now), collection: { [oreo.id]: 1 } };
-    const happy: GameState = {
-      ...base,
-      herd: [{ cardId: oreo.id, need: null, needAt: now, happyUntil: now + 1000, grown: 0 }],
-    };
-    expect(enterShow(base, rules, oreo.id, now, seededRandom(1))?.result.score.carePoints).toBe(0);
-    expect(enterShow(happy, rules, oreo.id, now, seededRandom(1))?.result.score.carePoints).toBe(rules.show.happyBonus);
-  });
-
-  it("won't enter an item", () => {
-    const state: GameState = { ...newGame(rules, now), collection: { 'hay-pile': 1 } };
-    expect(enterShow(state, rules, 'hay-pile', now, rng)).toBeNull();
   });
 });
 
@@ -365,17 +335,7 @@ describe('fromOldSave', () => {
     expect(state.packTimer.stored).toBe(rules.timer.maxStored);
   });
 
-  it('keeps a version 3 save’s herd, goals and show, with an empty pen', () => {
-    const lastShow = {
-      day: '2026-12-04',
-      classId: 'dutch',
-      cardId: oreo.id,
-      score: { inClass: true, classPoints: 50, rarityPoints: 4, friendshipPoints: 10, luckPoints: 3, total: 67 },
-      place: 2,
-      rivals: [],
-      treats: 8,
-      remark: 'Lovely.',
-    };
+  it('keeps a version 3 save’s herd and goals, with an empty pen', () => {
     const goals = { day: '2026-12-04', kinds: ['feed'] as GoalKind[], progress: { feed: 1 }, claimed: [], bonusClaimed: false };
     const state = fromOldSave(
       {
@@ -385,8 +345,6 @@ describe('fromOldSave', () => {
         herd: [{ cardId: oreo.id, need: 'pepper', needAt: 3 }],
         zoomies: { current: null, nextAt: 40 },
         goals,
-        lastShow,
-        rosettes: { [oreo.id]: [0, 1, 0] },
       },
       rules,
       7,
@@ -395,8 +353,6 @@ describe('fromOldSave', () => {
     expect(state.pen.every((spot) => spot === null)).toBe(true);
     expect(state.earnings).toEqual({ waiting: 0, at: 7 });
     expect(state.goals).toEqual(goals);
-    expect(state.lastShow?.score.carePoints).toBe(10);
-    expect(state.rosettes).toEqual({ [oreo.id]: [0, 1, 0] });
     expect(state.packTimer).toEqual({ stored: 0, since: 2 });
   });
 
@@ -413,5 +369,46 @@ describe('fromVersion4Save', () => {
     expect(state.pen.slice(0, 6)).toEqual(saved.pen);
     expect(state.pen.slice(6).every((spot) => spot === null)).toBe(true);
     expect(state.treats).toBe(9);
+  });
+});
+
+describe('fromVersion5Save', () => {
+  // The upgrade moves a save from the placeholder cards to the real set, so it uses the real rules.
+  const real = GAME_RULES;
+  const now = new Date(2026, 11, 4, 9).getTime();
+  const pig = (cardId: string): HerdPig => ({ cardId, need: null, needAt: now, happyUntil: 0, grown: 5 });
+
+  it('drops the show, and moves renamed cards to their new ids', () => {
+    const saved = {
+      ...newGame(real, now),
+      collection: { oreo: 2, biscuit: 1, ghost: 3, 'hay-pile': 1 },
+      herd: [pig('oreo'), pig('ghost'), pig('biscuit')],
+      pen: ['hay-pile', 'ghost', null],
+      zoomies: { current: { cardId: 'oreo', until: now + 5 }, nextAt: now + 60 },
+      goals: { day: dayKey(now), kinds: ['feed', 'show', 'open'], progress: { feed: 1, show: 1 }, claimed: ['show'], bonusClaimed: false },
+      lastShow: { day: dayKey(now) },
+      rosettes: { oreo: [1, 0, 0] },
+    };
+    const state = fromVersion5Save(saved, real);
+    expect(state.collection).toEqual({ cookie: 2, biscuit: 1, 'hay-pile': 1 });
+    expect(state.herd.map((p) => p.cardId)).toEqual(['cookie', 'biscuit']);
+    expect(state.herd[0].grown).toBe(5);
+    expect(state.pen.slice(0, 3)).toEqual(['hay-pile', null, null]);
+    expect(state.pen).toHaveLength(real.herd.areas.openAt.length * real.herd.areas.spots);
+    expect(state.zoomies.current?.cardId).toBe('cookie');
+    expect(state.goals).toMatchObject({ kinds: ['feed', 'open'], claimed: [], progress: { feed: 1 } });
+    expect(state).not.toHaveProperty('lastShow');
+    expect(state).not.toHaveProperty('rosettes');
+  });
+
+  it('keeps a herd to the room the real set gives it, first come first kept', () => {
+    const ids = ['biscuit', 'cookie', 'clover', 'nutmeg', 'pepper', 'marble', 'waffles'];
+    const saved = { ...newGame(real, now), collection: Object.fromEntries(ids.map((id) => [id, 1])), herd: ids.map(pig) };
+    expect(fromVersion5Save(saved, real).herd.map((p) => p.cardId)).toEqual(ids.slice(0, real.herd.areas.pigs));
+  });
+
+  it('stops zoomies for a guinea pig the set no longer has', () => {
+    const saved = { ...newGame(real, now), zoomies: { current: { cardId: 'ghost', until: now + 5 }, nextAt: now + 60 } };
+    expect(fromVersion5Save(saved, real).zoomies).toEqual({ current: null, nextAt: now + 60 });
   });
 });

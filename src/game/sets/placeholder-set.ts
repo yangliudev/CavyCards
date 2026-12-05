@@ -1,13 +1,21 @@
 import type { CardSet } from '../card-set';
 
 /**
- * PLACEHOLDER: the stand-in cards from the renderer test, plus two full-art
- * cards and ten items for the pen, used until the first real set is decided.
- * Names, numbers and rarities are not a set design.
+ * The stand-in cards from before the first real set: 12 guinea pigs and 10
+ * items. The game no longer uses them; tests do, because a small set keeps
+ * their odds and draws exact. Not a set design.
  */
 export const PLACEHOLDER_SET: CardSet = {
   id: 'placeholder',
   name: 'Placeholder set',
+  pack: {
+    title: 'CAVY CARDS',
+    subtitle: 'Placeholder set · 5 cards',
+    wrapper: ['#f9cfdc', '#fbe3c9', '#d3ecd9'],
+    ink: '#5a3b2e',
+    emblem: { fill: '#fff7ec', ring: '#e8c9a8' },
+    art: 'meetTheHerd',
+  },
   cards: [
     {
       id: 'biscuit',

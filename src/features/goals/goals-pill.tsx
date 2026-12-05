@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Font } from '@/features/fonts/fonts';
 import { useNow } from '@/features/time/use-now';
 import { claimableCount, goalDone } from '@/game/goals';
 import { GAME_RULES } from '@/game/rules';
@@ -39,18 +40,18 @@ export function GoalsPill() {
 
 const styles = StyleSheet.create({
   pill: {
+    minHeight: 34,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 12,
-    paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: 'rgba(255,255,255,0.8)',
     borderWidth: 1,
     borderColor: '#efd9c2',
   },
   ready: { backgroundColor: '#c0603f', borderColor: '#c0603f' },
-  text: { color: '#5a3b2e', fontSize: 13, fontWeight: '700' },
+  text: { color: '#5a3b2e', fontSize: 13, fontFamily: Font.semibold },
   readyText: { color: 'white' },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#ffe08a' },
 });

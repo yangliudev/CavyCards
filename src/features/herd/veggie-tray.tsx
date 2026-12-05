@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { feel } from '@/features/feel/haptics';
+import { Font } from '@/features/fonts/fonts';
 import { VEGGIES, type Veggie } from '@/game/herd';
 
 export const VEGGIE_ICON: Record<Veggie, string> = { carrot: '🥕', lettuce: '🥬', pepper: '🫑' };
@@ -92,5 +93,5 @@ const styles = StyleSheet.create({
     borderColor: '#e2c8a6',
   },
   icon: { fontSize: 30 },
-  name: { color: '#8a6f5c', fontSize: 12, fontWeight: '600' },
+  name: { color: '#8a6f5c', fontSize: 12, fontFamily: Font.medium },
 });

@@ -4,16 +4,15 @@ import type { PackRules, RarityWeights } from './draw-pack';
 import type { GoalRules } from './goals';
 import type { HerdRules } from './herd';
 import type { PackTimerRules } from './pack-timer';
-import { PLACEHOLDER_SET } from './sets/placeholder-set';
-import type { ShowRules } from './show';
+import { MEET_THE_HERD } from './sets/meet-the-herd';
 import type { TreatRules } from './treats';
 
 /*
  * Every tunable number in the game, in one place.
  *
- * PLACEHOLDERS: none of these are decided yet (docs/game-design-brief.md,
- * section 4). They're here so the logic can be built and tested; change them
- * freely.
+ * PLACEHOLDERS until play-testing: the set and the pen's areas are decided,
+ * the other numbers are first guesses (docs/game-design-brief.md, section 4)
+ * and can change freely.
  */
 
 const MINUTE = 60 * 1000;
@@ -44,7 +43,7 @@ export const PACK_SIZE = PACK_RULES.slots.length;
 /** A free pack every 12 hours; up to 2 wait while the player is away. New players start with 2. */
 export const PACK_TIMER_RULES: PackTimerRules = { intervalMs: 12 * HOUR, maxStored: 2 };
 
-/** Extra packs cost 10 treats, earned by the herd, daily goals and the show. */
+/** Extra packs cost 10 treats, earned by the herd and daily goals. */
 export const TREAT_RULES: TreatRules = { packPrice: 10, starting: 0 };
 
 /**
@@ -55,10 +54,11 @@ export const TREAT_RULES: TreatRules = { packPrice: 10, starting: 0 };
  * 7 treats, and a rare herd in a comfy pen with over 20.
  *
  * The pen has 3 areas, each with room for 6 guinea pigs and 6 items. The
- * first is open from the start, the second once the player has found 8
- * different guinea pigs and the third at 12. (The placeholder set has 12;
- * the real one will need higher numbers, still above what the open areas
- * hold, so choosing who lives in the herd matters.)
+ * first is open from the start, the second once the player has found 25
+ * different guinea pigs and the third at 50, of the set's 80: in a
+ * simulation, around the second and fifth day at 4 packs a day. Players
+ * find guinea pigs faster than the pen opens, so choosing who lives in the
+ * herd matters.
  *
  * Each guinea pig wants a veggie or pets
  * every 20–40 minutes; giving it makes it happy for 2 more hours (3 for
@@ -70,7 +70,7 @@ export const TREAT_RULES: TreatRules = { packPrice: 10, starting: 0 };
  * gold and a week for holo (a third less if it's kept happy).
  */
 export const HERD_RULES: HerdRules = {
-  areas: { pigs: 6, spots: 6, openAt: [0, 8, 12] },
+  areas: { pigs: 6, spots: 6, openAt: [0, 25, 50] },
   needIntervalMs: [20 * MINUTE, 40 * MINUTE],
   petsChance: 0.4,
   happy: { perNeedMs: 2 * HOUR, perZoomiesMs: 3 * HOUR, maxMs: 8 * HOUR, boost: 0.5 },
@@ -97,24 +97,7 @@ export const GOAL_RULES: GoalRules = {
     { kind: 'open', target: 2 },
     { kind: 'newCard', target: 1 },
     { kind: 'breed', target: 1 },
-    { kind: 'show', target: 1 },
   ],
-};
-
-/**
- * A guinea pig in the day's class scores 50, out of it 15, plus 4 per rarity
- * pip, 10 if it's happy in the herd and up to 25 for luck. Rivals score
- * 52–92, so a happy guinea pig in class usually places, and a rare one often wins.
- */
-export const SHOW_RULES: ShowRules = {
-  rivals: 3,
-  rivalScore: [52, 92],
-  inClass: 50,
-  outOfClass: 15,
-  perPip: 4,
-  happyBonus: 10,
-  luck: 25,
-  prizes: [12, 8, 5, 3],
 };
 
 /**
@@ -137,16 +120,14 @@ export interface GameRules {
   treats: TreatRules;
   herd: HerdRules;
   goals: GoalRules;
-  show: ShowRules;
 }
 
 export const GAME_RULES: GameRules = {
-  set: PLACEHOLDER_SET,
+  set: MEET_THE_HERD,
   pack: PACK_RULES,
   timer: PACK_TIMER_RULES,
   breeding: BREEDING_RULES,
   treats: TREAT_RULES,
   herd: HERD_RULES,
   goals: GOAL_RULES,
-  show: SHOW_RULES,
 };

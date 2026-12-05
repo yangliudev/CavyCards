@@ -4,18 +4,24 @@ Handoff notes from the planning session on 2026-12-03/04. Covers what was decide
 
 **Status:**
 - The pack-opening renderer test (section 6) is done. The user tried it on a Pixel 6a and decided to stay with React Native and Skia (2026-12-04).
-- The v1 game logic (pack draw, lucky packs, guarantees, odds, the free-pack timer, treats, item cards, the idle herd and evolving, daily goals, the Cavy Show, collection, breeding, saving) is built and tested, with placeholder numbers (section 4). The pack screen, the Herd tab, the Show tab, the goals screen, the collection binder, the odds screen and the Breed tab use it. Still to do for v1: the real set of about 60 guinea pig cards, and its items.
+- The v1 game logic (pack draw, lucky packs, guarantees, odds, the free-pack timer, treats, item cards, the idle herd and evolving, daily goals, collection, breeding, saving) is built and tested (section 4). The pack screen, the Herd tab, the goals screen, the collection binder, the odds screen and the Breed tab use it. The set and the pen's areas are decided; the other numbers are still placeholders.
 - Free packs come from a timer again, and herd treats buy extra packs on top (decided 2026-12-04, after earned-only packs). Full art is a fifth rarity above holo (decided 2026-12-04). Section 4 has both.
-- To make the game more fun, the user picked four additions, all built (2026-12-04): daily goals, a hands-on herd, a juicier pack opening and a light Cavy Show (section 4).
+- To make the game more fun, the user picked four additions, all built (2026-12-04): daily goals, a hands-on herd, a juicier pack opening and a light Cavy Show (section 4). The show was later removed.
 - The herd then became an idle game (decided and built 2026-12-04). It earns treats on its own, item cards decorate its pen, the player chooses who lives there, and guinea pigs that stay long enough evolve into rarer cards (section 4, "Idle herd").
 - The pen then grew into three areas side by side, swiped between, and can go fullscreen (decided and built 2026-12-04). Each area adds room for 6 guinea pigs and 6 items and opens as the player finds more different guinea pigs. The user picked both: more pigs and items rather than only more space, and unlocking by collection rather than by treats (section 4, "Idle herd").
-- Art: the user is happy with the current art for now and may revisit it later (2026-12-04). The temporary style board was removed. [set-1-draft.md](set-1-draft.md) drafts the first set.
+- **Set 1 and launch decisions (2026-12-04).** The user answered the open questions and left several calls to Claude:
+  - **Set 1, "Meet the Herd":** 100 cards, 80 guinea pigs and 20 items, with its own pack art, and each future set gets its own. Built. [set-1-meet-the-herd.md](set-1-meet-the-herd.md) has every card and the reasons for the rarity split, breeds, items, full-art poses and the pen's thresholds.
+  - **Cavy Show:** removed. The user found it confusing and not much fun, and left the call to Claude (section 3 says why).
+  - **Kids are in scope.** Section 7 covers what that means on Google Play.
+  - **Fully free:** no ads and nothing to buy.
+  - **Android only.**
+- Art: the user is happy with the current art for now and may revisit it later (2026-12-04). The temporary style board was removed.
 
 ---
 
 ## 1. Concept
 
-A collectible card game for Google Play (iOS possibly later) where every card is a guinea pig. Players get free packs on a timer, earn extra ones by caring for the guinea pigs they've collected, fill a collection binder, and chase rare cards. The art is simple and minimalist. The tone is cozy, with no combat.
+A free collectible card game for Android, on Google Play, where every card is a guinea pig. Players get free packs on a timer, earn extra ones by caring for the guinea pigs they've collected, fill a collection binder, and chase rare cards. The art is simple and minimalist. The tone is cozy, with no combat. There are no ads and nothing to buy.
 
 The loop is inspired by the genre that Pokémon TCG Pocket popularized: daily packs, rarity tiers and an exciting pack-opening moment. **Use the genre's mechanics, but not that game's specific features, currency names, UI layout or card styles, and keep "Pokémon" out of all marketing.**
 
@@ -25,8 +31,12 @@ The loop is inspired by the genre that Pokémon TCG Pocket popularized: daily pa
 |---|---|
 | Genre | Collectible card game (pack opening + collection) |
 | Name | **Cavy Cards** |
-| Platform | Google Play first |
+| Platform | Android only, on Google Play (2026-12-04) |
 | Stack | React Native + Expo (the user knows it well and has already shipped Doggopedia on it), with Skia for the cards and effects. Confirmed after the phone test (2026-12-04). |
+| Money | Fully free: no ads, no in-app purchases (2026-12-04) |
+| Audience | Kids are in scope (2026-12-04); see section 7 |
+| First set | "Meet the Herd": 100 cards, 80 guinea pigs and 20 items, with its own pack art ([set-1-meet-the-herd.md](set-1-meet-the-herd.md)) |
+| Cavy Show | Removed (2026-12-04); see section 3 |
 
 ## 3. Proposals, not yet confirmed
 
@@ -34,12 +44,13 @@ Check these with the user before building them.
 
 ### Cards and collecting
 - **Each card is a guinea pig, drawn as layered vector shapes**: body, coat-pattern mask, hair-type overlay, face. Every variant is just parameters, so there's no hand-drawn sprite per card. The minimalist style is also the production strategy.
-- **Fixed, curated sets** (about 60 cards per set) chosen from breed × pattern combinations, so "complete the set" stays a goal. Infinite procedural variety would break that.
-- **Rarity comes from card finishes**, not costlier art: foil/holo, gold frame, full art, alternate pose or background. Built so far: plain, gold frame, holo and full art (section 4).
+- **Fixed, curated sets** chosen from breed × pattern combinations, so "complete the set" stays a goal. Infinite procedural variety would break that. Set 1 has 100 cards (decided 2026-12-04), and each set has its own pack art.
+- **Rarity comes from card finishes**, not costlier art: foil/holo, gold frame, full art, alternate pose or background. Built: plain, gold frame, holo and full art (section 4). Set 1's full-art cards are also drawn in a pose.
 - **Item cards** (built 2026-12-04): things for the herd's pen, such as hay, pellets, carrots, peaflakes and a hidey house. They have the same rarities, finishes and pack odds as guinea pigs, and fill the binder like any card.
 - Real variety to draw from:
   - **Breeds:** Abyssinian (rosettes), Peruvian (long hair), Teddy, Texel (curls), Silkie/Sheltie, Coronet, American, Rex, Skinny pig, Baldwin
   - **Patterns:** Dutch, Himalayan, tortoiseshell, tort-and-white, roan, Dalmatian, brindle, agouti, self (solid)
+  - Set 1 uses 8 breeds and all 9 patterns. Rex and Baldwin are left out, because in this style they'd look like Teddy and Skinny.
 
 ### Breeding as the use for duplicates
 Built (2026-12-04), with the rules in section 4. The ideas behind it:
@@ -49,16 +60,19 @@ Built (2026-12-04), with the rules in section 4. The ideas behind it:
 - No existing *game* does guinea pig breeding genetics. Only breeding record-keeping apps exist (CaviaCloud, Pigree).
 
 ### Daily loop
-- Two ways to get packs (decided 2026-12-04): a free pack every 12 hours, and treats that buy extra packs. The herd earns treats on its own, with no daily cap since it became idle. Daily goals and the show pay treats too. All built; see section 4. Still proposed: limited-time event sets.
+- Two ways to get packs (decided 2026-12-04): a free pack every 12 hours, and treats that buy extra packs. The herd earns treats on its own, with no daily cap since it became idle. Daily goals pay treats too. All built; see section 4. Still proposed: limited-time event sets.
 - Use real guinea pig behavior as rewards and in notification text: popcorning (happy jumps), wheeking (squealing for food), zoomies, rumblestrutting.
 - "Wheek" (an earlier name candidate) is what a guinea pig in the herd says when petted. It could still name a feature.
 - An encyclopedia of real breed facts, like Doggopedia.
-- Keep it cozy: no energy limits that block play, and ads only when the player chooses to watch one for a reward.
+- Keep it cozy: no energy limits that block play. The game has no ads at all (decided 2026-12-04).
 
-### Play mode: "Cavy Show" instead of battles
-- Real cavy shows judge guinea pigs against breed standards, and judges write comments on "remark cards", a nice detail to use.
-- Players enter cards and they're judged on traits. This is gentler than combat and far smaller to build than a battle system.
-- A light version is built for version 1 (2026-12-04, section 4): one class a day, one entry, three rivals and a remark card. A fuller show mode (several rounds, a season, shows against other players) is still later.
+### Cavy Show: removed (2026-12-04)
+A light daily show was built for version 1: one class a day, one entry, three rivals and a remark card. The user found it confusing and not much fun, and left the decision to Claude, who removed it:
+- **It didn't feed the collection.** Everything else does: packs, breeding, the herd and evolving. The show only paid treats, which the herd and daily goals already pay.
+- **Its result was mostly luck.** Luck was worth up to 25 points against rivals with random scores, so picking an entry felt like a guess. And with 80 guinea pigs, each day's class would leave most of a player's cards "out of class".
+- **One tab fewer.** The game now has four: Packs, Herd, Binder and Breed.
+
+The idea behind it (judging guinea pigs against breed standards, with "remark cards", a real detail of cavy shows) could come back later as a mode designed on its own.
 
 ### Lessons from TCG Pocket complaints
 - Better odds, with a guarantee after a streak of bad packs
@@ -69,19 +83,18 @@ Built (2026-12-04), with the rules in section 4. The ideas behind it:
 ## 4. Proposed scope
 
 **Version 1 (offline, no accounts)**
-1. One set of about 60 guinea pig cards, plus item cards
-2. Free packs on a timer, plus extra packs bought with treats that the herd earns on its own, daily goals and the show
+1. One set of 100 cards: 80 guinea pigs and 20 items
+2. Free packs on a timer, plus extra packs bought with treats that the herd earns on its own and daily goals pay
 3. Pack-opening animation with holographic and full-art cards that shift as you tilt the phone, and a build-up before special packs
 4. Collection binder
 5. Breeding duplicates into baby cards
 6. Odds screen
 7. Daily goals
-8. A light Cavy Show
-9. An idle herd: choose who lives in the pen, decorate it with item cards, and evolve guinea pigs into rarer cards
+8. An idle herd: choose who lives in the pen, decorate it with item cards, and evolve guinea pigs into rarer cards
 
 **Game logic built so far (2026-12-04).** It lives in `src/game/` as plain TypeScript functions with Jest tests (`npm test`). The pack screen uses it: tearing a pack uses a free pack if one is ready and otherwise spends its price in treats. The cards come from a real draw, cards the player didn't own get a NEW tag, and the screen shows free packs, treats and set progress. When the player has no free pack and can't afford one, a button leads to the herd. "Refill packs", "Add treats" and "Reset save" buttons are there for testing.
 
-- **Cards** (`src/features/cards/types.ts`, `card-set.ts`): a card is a guinea pig or an item. Breeding and the show use only guinea pigs; packs and the binder use both.
+- **Cards** (`src/features/cards/types.ts`, `card-set.ts`): a card is a guinea pig or an item. Breeding and the herd use only guinea pigs, and items decorate the pen; packs and the binder use both.
 - **Pack draw** (`draw-pack.ts`): each of the 5 card slots has its own rarity odds; then a card of that rarity, each equally likely, guinea pig or item. Rarities the set has no cards of drop out and the rest scale up.
 - **Lucky packs**: now and then a pack is lucky and uses richer slot odds for every card. Whether it's lucky is rolled before the cards.
 - **Guarantees** (bad-luck protection): "at least one card of rarity X or better in every N packs in a row". When a run would end without one, that pack's last card is forced to that rarity or better.
@@ -91,32 +104,29 @@ Built (2026-12-04), with the rules in section 4. The ideas behind it:
 - **Herd** (`herd.ts`): the guinea pigs in the pen and the items in its spots, and how many of the pen's areas are open, which sets how many guinea pigs and items fit. What the herd has earned, and how far each guinea pig has grown toward evolving, are worked out from saved timestamps (`accrue`), so the herd earns while the app is closed and nothing runs in the background. The screen shows the same sums ticking without saving them. Needs (a carrot, lettuce, a pepper or pets), happiness and zoomies are worked out the same way. If the device clock goes back, earning carries on from the new time, and a guinea pig's wait for its next need restarts.
 - **Evolving** (`evolve.ts`): the odds of what a guinea pig can become, and the draw.
 - **Daily goals** (`goals.ts`): a few goals rolled each local day from a pool, only ones the player can do right now (no breeding goal without spares, for example). Each pays treats when claimed, with a bonus for claiming them all.
-- **Cavy Show** (`show.ts`): one class a day (a breed or pattern group), three rivals with names and scores, judging, placing, prizes and a remark card. The day's class and rivals come from a seed made from the date, so they're the same all day.
 - **Collection** (`collection.ts`): copies per card, new-card detection, set progress.
-- **Saved game** (`store.ts`): a zustand store saved on the device with `expo-sqlite/kv-store`. It loads before the first render. It's at version 5. Older saves are upgraded (`migrateSave` in `game-state.ts`, tested through zustand's own loading in `save.test.ts`): a version 1 save (timer only) keeps its timer, and its first six guinea pigs, in set order, form the herd. A version 2 save (herd only) gets a full timer, and its guinea pigs keep their places, with "food" needs turned into carrots. A version 3 save (the hands-on herd) keeps its herd, goals and show results; friendship is dropped, and the pen starts empty, with no treats waiting and no growth toward evolving. A version 4 save (one area) keeps everything, and its pen grows to hold the new areas' spots.
+- **Saved game** (`store.ts`): a zustand store saved on the device with `expo-sqlite/kv-store`. It loads before the first render. It's at version 6. Older saves are upgraded (`migrateSave` in `game-state.ts`, tested through zustand's own loading in `save.test.ts`): a version 1 save (timer only) keeps its timer, and its first six guinea pigs, in set order, form the herd. A version 2 save (herd only) gets a full timer, and its guinea pigs keep their places, with "food" needs turned into carrots. A version 3 save (the hands-on herd) keeps its herd and goals; friendship is dropped, and the pen starts empty, with no treats waiting and no growth toward evolving. A version 4 save (one area) keeps everything, and its pen grows to hold the new areas' spots. A version 5 save (the placeholder set) moves to set 1: Oreo's copies become Cookie's, any card not in the set is dropped, the herd is trimmed to the room its open areas give (their thresholds rose with the set), zoomies stop if that guinea pig left, and the show's results and goal are dropped.
 
-All the numbers are in `src/game/rules.ts` and are **placeholders until decided**:
+All the numbers are in `src/game/rules.ts`. The set and the pen's areas are decided (2026-12-04); the rest are **placeholders until play-testing**:
 - Slot odds: slots 1–3 are 80% rarity 1 and 20% rarity 2. Slot 4 is 70/25/4/1% for rarities 2/3/4/5. Slot 5 is 50/36/10/4%.
 - Lucky packs: 4% of packs (about 1 in 25). Slots 1–3 are 70% rarity 2 and 30% rarity 3. Slot 4 is 65/28/7% for rarities 3/4/5. Slot 5 is 45/40/15%. With lucky packs counted, that's about a 15% chance of a holo per pack and 6% of a full art.
 - Guarantees: rarity 3+ within every 3 packs, rarity 4+ within every 15, rarity 5 within every 40.
 - Free packs: one every 12 hours, two stored at most. New players start with two ready.
 - Treats: an extra pack costs 10. New players start with none. No daily cap.
 - Herd earnings: per guinea pig an hour, 0.15 treats for ●○○○○, 0.2, 0.3, 0.4, and 0.6 for ●●●●●. Treats wait in the pen for up to 8 hours' worth. Six commons in a bare pen hold about 7, about two extra packs a day if collected three times; a rare herd in a comfy pen holds over 20.
-- Pen: three areas, each with room for 6 guinea pigs and 6 spots for items, so 18 of each at most. The first is open from the start, the second opens at 8 different guinea pigs found and the third at 12. That suits the 12 placeholder guinea pigs; the real set needs higher numbers. An item adds 1, 2, 4, 7 or 10 comfort by rarity, and each point of comfort makes the herd earn, and hold, 4% more.
+- Pen: three areas, each with room for 6 guinea pigs and 6 spots for items, so 18 of each at most. The first is open from the start, the second opens at 25 different guinea pigs found and the third at 50. That's about day 2 and day 5 at 4 packs a day ([set-1-meet-the-herd.md](set-1-meet-the-herd.md) has the simulation). An item adds 1, 2, 4, 7 or 10 comfort by rarity, and each point of comfort makes the herd earn, and hold, 4% more.
 - Needs: each guinea pig wants a veggie or pets (40% of the time) every 20–40 minutes. Meeting one makes it happy for 2 more hours, and catching zoomies for 3, up to 8 hours ahead. A happy guinea pig earns and grows 50% faster.
 - Evolving: 1, 2, 4 or 7 days in the herd for ●○○○○ to ●●●●○, a third less if it's kept happy all the time. ●●●●● cards don't evolve.
 - Zoomies: one guinea pig every 4–10 minutes while the pen is open, for 8 seconds.
-- Daily goals: 3 a day, 5 treats each and a 5-treat bonus for all three. Targets: feed 3, pet 3, catch zoomies once, collect from the herd twice, open 2 packs, find a new card, breed once, enter the show.
-- Cavy Show: 3 rivals scoring 52–92. An entry scores 50 if it fits the class (15 if not), 4 per rarity pip, 10 if it's happy in the herd and up to 25 for luck. Prizes for 1st to 4th: 12, 8, 5 and 3 treats.
+- Daily goals: 3 a day, 5 treats each and a 5-treat bonus for all three. Targets: feed 3, pet 3, catch zoomies once, collect from the herd twice, open 2 packs, find a new card, breed once.
 - Cards can repeat within a pack.
-- The set is the 10 placeholder cards from the renderer test, two full-art cards (Popcorn and Zoomie) and 10 placeholder items (No. 070–079: four ●○○○○, three ●●○○○, two ●●●○○ and the Hammock, ●●●●○), 22 cards in all. Items take their share of each rarity's pulls, so a set with items gives fewer guinea pigs per pack.
+- The set is set 1, "Meet the Herd" (decided 2026-12-04): 100 cards, of which 38 are ●○○○○, 28 ●●○○○, 17 ●●●○○, 11 ●●●●○ and 6 ●●●●●, and 20 are items. Items take their share of each rarity's pulls, about one per pack. The 22 placeholder cards stay as a test fixture (`src/game/sets/placeholder-set.ts`), so logic tests don't depend on the real set.
 
-**Collection binder (2026-12-04).** The app has native tabs: Packs, Herd, Show, Binder and Breed.
+**Collection binder (2026-12-04).** The app has native tabs: Packs, Herd, Binder and Breed.
 - **Binder grid:** the set in number order, three cards to a row. Owned cards are face up with their foil frozen at an angle, and duplicates show a "×2" count. Missing cards are dashed empty slots with the same plain pig silhouette for every guinea pig, and a bowl for every item, so nothing is given away.
 - **Header:** set progress, a progress bar and the number of spare guinea pigs (what breeding uses).
 - **Card view:** tapping an owned card opens it large. It tilts with the phone or a finger, with live foil.
 - **Pack and Herd tabs:** these screens only render while their tab is showing, because native tabs keep every tab mounted and they animate constantly. The Herd tab stays rendered under its own modals (decorating, choosing pigs, evolving), so they don't reset it.
-- **iOS note:** on iOS, native tabs draw over the content, so the pack screen's bottom controls will need adjusting when iOS is picked up.
 
 **Odds screen (2026-12-04).** Opened from "Pack odds ›" under the pack status on the pack screen. Everything on it comes from the same functions the draw uses:
 - the chance of at least one card of each rarity per pack, and which rarity has which finish
@@ -125,7 +135,7 @@ All the numbers are in `src/game/rules.ts` and are **placeholders until decided*
 - each guarantee, and how many packs away the player's next one is
 - every card's chance per pack, with cards the player hasn't found left unnamed, as in the binder
 - the rarity odds of a bred baby
-- "Getting packs": the free-pack timer, what the herd earns and holds, comfort, happiness and evolving, and what goals and the show pay
+- "Getting packs": the free-pack timer, what the herd earns and holds, comfort, happiness and evolving, and what goals pay
 
 **Breeding (2026-12-04).** Rules agreed with the user; the numbers are placeholders in `src/game/rules.ts`:
 - **Cost:** one spare copy of each parent. A player's last copy of a card is never used. Any two cards can be paired, including a card with itself if the player has two spares of it.
@@ -140,7 +150,7 @@ All the numbers are in `src/game/rules.ts` and are **placeholders until decided*
 
 **Idle herd (2026-12-04).** The herd started as the only way to get packs, then became hands-on: needs paid treats up to a daily cap, and friendship grew with care. The user then asked for an idle game instead, and picked how it works: evolving into a rarer guinea pig like it, items pulled like any card, optional needs and fixed decoration spots.
 - **Earning:** the guinea pigs in the pen earn treats on their own, even while the app is closed, toward extra packs. Rarer guinea pigs earn more. Treats wait in the pen until the player collects them, up to a limit shown filling on a bar above the pen. A full pen stops earning.
-- **Items:** a new kind of card for decorating the pen. The placeholders are Hay Pile, Pellet Bowl, Carrots, Water Bottle, Peaflakes, Dandelions, Willow Ball, Hidey House, Fleece Tunnel and Hammock. They come in packs like guinea pigs, each as likely as a guinea pig of its rarity, and their card says how much comfort they add.
+- **Items:** a new kind of card for decorating the pen. Set 1 has 20, from Hay Pile and Carrots to the Hammock and the Cardboard Castle ([set-1-meet-the-herd.md](set-1-meet-the-herd.md)). They come in packs like guinea pigs, each as likely as a guinea pig of its rarity, and their card says how much comfort they add.
 - **Decorating:** each open area of the pen has 6 fixed spots. "Decorate" outlines them; tapping one lists the player's items with the comfort each adds, and each copy of an item fills one spot. Rarer items add more comfort, and a comfier pen earns and holds more.
 - **Choosing the herd:** "Choose pigs" lists the player's guinea pigs; tap one to move it in or out, up to the room the open areas have, 6 per area. It says how many more different guinea pigs open the next area. Taking out one that has grown asks first, because its growth starts over. New guinea pigs from packs or breeding still join while there's room.
 - **Care is optional:** needs and zoomies work as in the hands-on herd but pay no treats. Meeting a need or catching zoomies makes the guinea pig happy for a while (a small ♥), and a happy guinea pig earns more and grows toward evolving faster. Veggies are dragged from a tray under the pen onto the right guinea pig; the wrong veggie gets a head shake and "Wants 🥬". Pets are given by stroking the guinea pig back and forth, with a meter filling as you go. A fed guinea pig popcorns ("Yum!"); a petted one hops and wheeks ("Wheek!").
@@ -153,17 +163,12 @@ All the numbers are in `src/game/rules.ts` and are **placeholders until decided*
 - **Code:** `src/game/herd.ts`, `src/game/evolve.ts`, `collect`/`addToHerd`/`removeFromHerd`/`decorate`/`evolve`/`careFor`/`catchZoomies` in `game-state.ts`, `src/features/herd/` (the scene in `pen-scene.tsx`, area geometry in `pen.tsx`, sprites in `sprites.tsx`), `src/features/cards/item-art.tsx`, `src/features/feel/haptics.ts`, and the `/choose-herd`, `/decorate/[spot]` and `/evolved/[id]` modal routes.
 
 **Daily goals (2026-12-04).** Chosen by the user to give each day a few small things to aim for:
-- Three goals a day from a pool: feed or pet guinea pigs, catch zoomies, collect from the herd, open packs, find a new card, breed, enter the show. Only goals the player can do right now are picked.
+- Three goals a day from a pool: feed or pet guinea pigs, catch zoomies, collect from the herd, open packs, find a new card, breed. Only goals the player can do right now are picked.
 - Each goal shows its progress and a link to where it's done ("Herd ›"). A finished goal has a Claim button that pays treats, and claiming all three unlocks a bonus. New goals come at local midnight, with a countdown.
 - A "Goals 1/3" pill on the pack and herd screens opens the goals screen. It lights up with a dot when something can be claimed.
 - **Code:** `src/game/goals.ts`, `claim` in `game-state.ts`, `src/features/goals/` and the `/goals` modal route.
 
-**Cavy Show (2026-12-04).** A light version of the show idea from section 3, chosen by the user as a reason to care which cards you own:
-- **Each day:** one class, such as "Spots and speckles" or "Rosettes", matching certain breeds or patterns. Three rivals from a list of made-up exhibitors bring cards, mostly in class. The class and rivals are the same for everyone on that date (no server needed: they come from a seed made from the date).
-- **Entering:** the Show tab lists the player's guinea pigs (items can't enter) with those in class first, marked "In class", and a ♥ on those happy in the herd. The player picks one entry a day.
-- **Judging:** points for fitting the class, rarity and being happy in the herd, plus some luck. The results come in one line at a time: the rivals' scores, the entry's breakdown, the placing with a rosette (🥇🥈🥉🎀) and treats, then a remark card with the judge's comment on the guinea pig's coat, breed and temperament.
-- **Keeping score:** the tab totals the player's 1st, 2nd and 3rd places.
-- **Code:** `src/game/show.ts`, `enterShow` in `game-state.ts`, `src/features/show/` and the Show tab.
+**Cavy Show (built, then removed 2026-12-04).** A light daily show was built, then removed (section 3 says why). Its code (`show.ts`, `src/features/show/`, the Show tab) is deleted, and saves drop its results.
 
 **Juicier pack opening (2026-12-04).** Chosen by the user to make opening feel bigger:
 - **Build-up:** when a pack holds a holo or full art, or is a lucky pack, it shakes harder and harder with a glow behind it (gold for lucky, otherwise the color of the best card's finish) and rumbling haptics, then bursts open. Plain packs open as before, so the build-up itself is a hint.
@@ -171,9 +176,15 @@ All the numbers are in `src/game/rules.ts` and are **placeholders until decided*
 - **Haptics** for tearing the pack and turning each card over.
 - **Code:** `src/features/pack-opening/`.
 
-**Version 2:** accounts and trading on Supabase. Pack openings then happen on the server so players can't edit their save to get cards.
+**Set 1 and pack art (2026-12-04).** The game plays set 1, "Meet the Herd". [set-1-meet-the-herd.md](set-1-meet-the-herd.md) lists every card and explains the choices.
+- **Set data:** `src/game/sets/meet-the-herd.ts`. A set (`CardSet` in `card-set.ts`) now carries its pack design too, and `rules.ts` picks the set the game plays.
+- **Pack art:** the pack screen draws the set's own wrapper colors, title and illustration (`src/features/pack-opening/pack-art.tsx`). A new set adds a `PackDesign` and an illustration.
+- **New art:** three hair types (Silkie, Texel, Coronet), the Brindle pattern, six poses for the full-art cards (`pose` on a card, drawn by `PigArt`) and ten new items.
+- **Tests:** `set.test.ts` checks the set's shape. The other logic tests use the placeholder set as a fixture.
 
-**Version 3:** a fuller Cavy Show mode (version 1 has a light daily show).
+**Version 2:** accounts and trading on Supabase. Pack openings then happen on the server so players can't edit their save to get cards. With kids in scope, accounts and trading need care (section 7).
+
+**Later:** more sets, each with its own theme and pack art, shipped through EAS Update. A show mode could return as a design of its own (section 3).
 
 ## 5. Tech stack
 
@@ -188,12 +199,11 @@ To add (always with `npx expo install`, and check docs for SDK 58 first, as AGEN
 | Ready-made holo card (Skia + Reanimated + Gesture Handler + expo-sensors) | `@0610studio/expo-holographic-card` (evaluate it, or use it as a reference) |
 | Game state / saving on the device | `zustand` + `expo-sqlite/kv-store` (chosen over `react-native-mmkv`: it's an Expo module, it's in Expo Go, and it has synchronous reads) |
 | Local reminders | `expo-notifications` |
-| In-app purchases (later) | RevenueCat (`react-native-purchases`) |
-| Reward ads (later) | `react-native-google-mobile-ads` |
 | Backend (version 2) | Supabase: Postgres transactions for trades, TypeScript server functions for pack openings |
 
 Notes:
 - Libraries with native code need a development build, not Expo Go.
+- No ad or purchase libraries: the game is fully free (decided 2026-12-04).
 - Calculate time-based progress (free packs, the herd's earnings, growth, needs and zoomies, daily goals) from saved timestamps when the app opens.
 - EAS Update can ship new sets and events without a store release.
 - **Fallback, not taken:** Godot was the plan if Skia ran poorly on Android. After the phone test the user chose to stay with React Native (section 6).
@@ -225,10 +235,16 @@ The user ran it in Expo Go on a Pixel 6a (60 Hz screen). It was slightly laggy i
 
 ## 7. Policy and legal
 
-- **Google Play requires apps that sell random items to show the odds before purchase.** This applies to packs bought with real money or with a currency bought with real money.
-- Guinea pigs will attract kids. If the target audience includes children, **Play's Families policy** limits which ad tools you can use and what data you collect.
-- Some countries, such as Belgium, restrict paid loot boxes.
-- **Simplest approach:** packs are free only (from the timer, or bought with treats earned in the herd, goals and the show), and you sell cosmetics or a season pass. Selling treats would make packs paid loot boxes.
+Decided 2026-12-04: the game is fully free (no ads, nothing to buy), kids are in scope, and it's Android only.
+- **Loot boxes:** packs can't be bought with money, or with anything bought with money. So the rules for paid random items don't apply: Google Play's odds disclosure for paid random items, and countries such as Belgium that restrict paid loot boxes. The odds screen stays anyway, because players like to see the odds.
+- **Families policy:** with kids in scope, the target audience in the Play Console will include children, so the app must meet Google Play's Families policy. Version 1 has no ads, no accounts and no analytics, so the main points are:
+  - collect no data from players, and publish a privacy policy that says so;
+  - keep the content suitable for children;
+  - check any SDK added later is allowed in apps for children.
+
+  Check the current policy when preparing the store listing.
+- **Version 2 (accounts and trading):** with children playing, this needs care: what data accounts collect, parental consent where the law requires it, and no free chat between players. Decide how before building it.
+- **Don't add later:** selling treats or packs would make packs paid loot boxes and bring back the rules above.
 
 ## 8. Competition (researched 2026-12-03)
 
@@ -260,12 +276,10 @@ The user ran it in Expo Go on a Pixel 6a (60 Hz screen). It was slightly laggy i
 
 ## 10. Open questions for the user
 
-- Art direction: color palette, line or no line, how the card frame looks
-- Size and theme of the first set
-- Target audience: are kids in scope? (This decides the Families policy question.)
-- Monetization model
-- How far to take the Cavy Show after the light version 1 show
-- iOS at launch or later?
+Answered on 2026-12-04: the first set's size and theme, kids (in scope), money (fully free), the Cavy Show (removed) and iOS (Android only). Still open:
+- Art direction: the user is happy with the current art for now and may revisit the palette, outlines and card frame later.
+- The placeholder numbers (odds, prices, earnings, growth times), after play-testing.
+- How accounts and trading in version 2 should work with kids in scope.
 
 ## 11. Working preferences (carried over from the user's other project)
 
