@@ -18,6 +18,14 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>Packs</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="rectangle.stack.fill" md="style" />
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="herd">
+        <NativeTabs.Trigger.Label>Herd</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="pawprint.fill" md="pets" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="show">
+        <NativeTabs.Trigger.Label>Show</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="trophy.fill" md="emoji_events" />
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="binder">
         <NativeTabs.Trigger.Label>Binder</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="book.closed.fill" md="collections_bookmark" />

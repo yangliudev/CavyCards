@@ -1,4 +1,5 @@
 import {
+  BlurMask,
   Circle,
   DashPathEffect,
   Group,
@@ -101,9 +102,13 @@ interface SealedPackProps {
   opened: SharedValue<number>;
   /** Draw the static artwork from a pre-rendered image instead of vectors. */
   cachedArt: boolean;
+  /** 0..1 while a pack holding something special builds up before it opens: it shakes and glows. */
+  charge: SharedValue<number>;
+  /** The glow's color: the best card's finish, or gold for a lucky pack. */
+  chargeColor: SharedValue<string>;
 }
 
-export function SealedPack({ layout, tilt, clock, tear, opened, cachedArt }: SealedPackProps) {
+export function SealedPack({ layout, tilt, clock, tear, opened, cachedArt, charge, chargeColor }: SealedPackProps) {
   const { packW: w, packH: h, stageX, stageY, height: screenH } = layout;
   const cutY = h * TEAR_LINE;
   const radius = packRadius(w);
@@ -139,17 +144,24 @@ export function SealedPack({ layout, tilt, clock, tear, opened, cachedArt }: Sea
     const o = opened.get();
     const fall = easeIn(clamp01((o - 0.15) / 0.6));
     const t = tilt.get();
-    const bob = Math.sin(clock.get() / 700) * 5 * (1 - o);
+    const time = clock.get();
+    const bob = Math.sin(time / 700) * 5 * (1 - o);
+    // The shake grows as the charge builds, and stops once the pack opens.
+    const c = charge.get() * (1 - clamp01(o / 0.15));
+    const shakeX = Math.sin(time / 17) * w * 0.02 * c;
+    const shakeTurn = Math.sin(time / 23) * 0.05 * c;
     return [
-      { translateX: stageX - w / 2 },
+      { translateX: stageX - w / 2 + shakeX },
       { translateY: stageY - h / 2 + bob + fall * screenH * 0.75 },
       { scale: o >= 1 ? 0 : 1 },
       { perspective: 1000 },
       { rotateY: t.x * MAX_TILT },
       { rotateX: -t.y * MAX_TILT },
-      { rotate: fall * 0.25 },
+      { rotate: fall * 0.25 + shakeTurn },
     ];
   });
+  const glowOpacity = useDerivedValue(() => charge.get() * 0.9);
+  const glowBlur = w * 0.08;
   const packOpacity = useDerivedValue(() => 1 - clamp01((opened.get() - 0.45) / 0.4));
 
   const stripTransform = useDerivedValue(() => {
@@ -191,6 +203,11 @@ export function SealedPack({ layout, tilt, clock, tear, opened, cachedArt }: Sea
 
   return (
     <Group transform={packTransform} origin={vec(w / 2, h / 2)} opacity={packOpacity}>
+      <Group opacity={glowOpacity}>
+        <RoundedRect x={-w * 0.04} y={-w * 0.04} width={w * 1.08} height={h + w * 0.08} r={radius * 2} color={chargeColor}>
+          <BlurMask blur={glowBlur} style="normal" />
+        </RoundedRect>
+      </Group>
       {region(cutY, h - cutY)}
       <Group transform={stripTransform} origin={vec(w, cutY)} opacity={stripOpacity}>
         {region(0, cutY)}

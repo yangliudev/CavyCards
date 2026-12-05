@@ -1,6 +1,6 @@
 import { Rect, Shader } from '@shopify/react-native-skia';
 
-import { CardFace, cardGeometry, type CardFonts } from './card-face';
+import { CardFace, cardGeometry, foilStrength, type CardFonts } from './card-face';
 import { getGoldSheenEffect, getHoloEffect } from './foil-shaders';
 import type { CardDef } from './types';
 
@@ -31,11 +31,17 @@ export function CardThumbnail({ card, width, fonts }: { card: CardDef; width: nu
           />
         </Rect>
       )}
-      {card.finish === 'holo' && (
+      {foilStrength(card) > 0 && (
         <Rect x={0} y={0} width={g.width} height={g.height}>
           <Shader
             source={getHoloEffect()}
-            uniforms={{ uSize: [g.width, g.height], uRadius: g.radius, uTilt: STILL_TILT, uTime: 0, uStrength: 1 }}
+            uniforms={{
+              uSize: [g.width, g.height],
+              uRadius: g.radius,
+              uTilt: STILL_TILT,
+              uTime: 0,
+              uStrength: foilStrength(card),
+            }}
           />
         </Rect>
       )}

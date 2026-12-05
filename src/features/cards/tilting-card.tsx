@@ -10,7 +10,7 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 
-import { CARD_ASPECT, useCardFonts } from './card-face';
+import { CARD_ASPECT, foilStrength, useCardFonts } from './card-face';
 import { CardView, type Tilt } from './card-view';
 import type { CardDef } from './types';
 import { useCardArt } from './use-card-art';
@@ -102,7 +102,7 @@ export function TiltingCard({ card, width, height, isNew = false, flipIn = false
               fonts={fonts}
               faceImage={art.faces[card.id] ?? null}
               backImage={art.back}
-              holoStrength={card.finish === 'holo' ? 1 : 0}
+              holoStrength={foilStrength(card)}
               tilt={tilt}
               clock={clock}
               frontVisible={frontVisible}

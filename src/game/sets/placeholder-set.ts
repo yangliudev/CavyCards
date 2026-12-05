@@ -1,8 +1,9 @@
 import type { CardSet } from '../card-set';
 
 /**
- * PLACEHOLDER: the ten stand-in cards from the renderer test, used until the
- * first real set is decided. Names, numbers and rarities are not a set design.
+ * PLACEHOLDER: the stand-in cards from the renderer test, plus two full-art
+ * cards, used until the first real set is decided. Names, numbers and
+ * rarities are not a set design.
  */
 export const PLACEHOLDER_SET: CardSet = {
   id: 'placeholder',
@@ -107,6 +108,26 @@ export const PLACEHOLDER_SET: CardSet = {
       background: ['#fff3d6', '#f9dc9c'],
       rarity: 4,
       finish: 'holo',
+    },
+    {
+      id: 'popcorn',
+      number: 61,
+      name: 'Popcorn',
+      subtitle: 'Peruvian · Himalayan',
+      look: { breed: 'peruvian', pattern: 'himalayan', base: '#fff6ea', accent: '#4a3a35', seed: 61 },
+      background: ['#ffe3f1', '#d9c6ff'],
+      rarity: 5,
+      finish: 'fullArt',
+    },
+    {
+      id: 'zoomie',
+      number: 62,
+      name: 'Zoomie',
+      subtitle: 'Abyssinian · Dalmatian',
+      look: { breed: 'abyssinian', pattern: 'dalmatian', base: '#fff8f0', accent: '#3a2c27', seed: 62 },
+      background: ['#d7f3ff', '#c4f0d2'],
+      rarity: 5,
+      finish: 'fullArt',
     },
   ],
 };

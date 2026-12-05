@@ -19,6 +19,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="card/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="odds" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="goals" options={{ presentation: 'modal' }} />
         <Stack.Screen name="baby/[id]" options={{ presentation: 'modal' }} />
       </Stack>
     </GestureHandlerRootView>

@@ -5,30 +5,49 @@ import { slotOdds, type PackRules, type PacksSince, type RarityOdds } from './dr
 
 /*
  * Odds for the odds screen. Google Play requires showing them before a player
- * gets random items they paid for; free packs show them anyway.
+ * gets random items they paid for, and packs can be bought with treats.
  *
- * These are the base odds of one pack. The guarantees only ever raise a
- * player's luck above them, so the screen should mention them separately.
+ * These are the base odds of one pack, lucky packs included. The guarantees
+ * only ever raise a player's luck above them, so the screen should mention
+ * them separately.
  */
 
-/** The chance of each rarity, per slot, in reveal order. */
+/** The chance of each rarity, per slot, in reveal order, in a pack that isn't lucky. */
 export function packOdds(set: CardSet, rules: PackRules): RarityOdds[] {
   const byRarity = cardsByRarity(set);
   return rules.slots.map((weights) => slotOdds(byRarity, weights));
 }
 
+/** The chance of each rarity, per slot, in a lucky pack, or null if packs are never lucky. */
+export function luckyPackOdds(set: CardSet, rules: PackRules): RarityOdds[] | null {
+  if (!rules.lucky || rules.lucky.chance <= 0) return null;
+  const byRarity = cardsByRarity(set);
+  return rules.lucky.slots.map((weights) => slotOdds(byRarity, weights));
+}
+
+/** Each kind of pack (regular, lucky) with its chance and per-slot odds. */
+function packKinds(set: CardSet, rules: PackRules): { chance: number; slots: RarityOdds[] }[] {
+  const lucky = luckyPackOdds(set, rules);
+  const luckyChance = lucky ? (rules.lucky?.chance ?? 0) : 0;
+  const kinds = [{ chance: 1 - luckyChance, slots: packOdds(set, rules) }];
+  if (lucky) kinds.push({ chance: luckyChance, slots: lucky });
+  return kinds;
+}
+
 /** The chance that one pack holds at least one card of `minRarity` or better. */
 export function chanceOfAtLeast(set: CardSet, rules: PackRules, minRarity: Rarity): number {
-  let none = 1;
-  for (const odds of packOdds(set, rules)) {
-    none *= 1 - RARITIES.reduce((sum, r) => sum + (r >= minRarity ? odds[r] : 0), 0);
-  }
-  return 1 - none;
+  return packKinds(set, rules).reduce((total, kind) => {
+    let none = 1;
+    for (const odds of kind.slots) {
+      none *= 1 - RARITIES.reduce((sum, r) => sum + (r >= minRarity ? odds[r] : 0), 0);
+    }
+    return total + kind.chance * (1 - none);
+  }, 0);
 }
 
 export interface CardOdds {
   card: CardDef;
-  /** The chance of this card in each slot, in reveal order. */
+  /** The chance of this card in each slot, in reveal order, lucky packs included. */
   perSlot: number[];
   /** The chance that one pack holds at least one copy. */
   perPack: number;
@@ -37,10 +56,14 @@ export interface CardOdds {
 /** The chance of each card, in set order. */
 export function cardOdds(set: CardSet, rules: PackRules): CardOdds[] {
   const byRarity = cardsByRarity(set);
-  const slots = packOdds(set, rules);
+  const kinds = packKinds(set, rules);
   return set.cards.map((card) => {
-    const perSlot = slots.map((odds) => odds[card.rarity] / byRarity[card.rarity].length);
-    const perPack = 1 - perSlot.reduce((none, p) => none * (1 - p), 1);
+    const share = (odds: RarityOdds) => odds[card.rarity] / byRarity[card.rarity].length;
+    const perSlot = rules.slots.map((_, i) => kinds.reduce((sum, kind) => sum + kind.chance * share(kind.slots[i]), 0));
+    const perPack = kinds.reduce(
+      (sum, kind) => sum + kind.chance * (1 - kind.slots.reduce((none, odds) => none * (1 - share(odds)), 1)),
+      0,
+    );
     return { card, perSlot, perPack };
   });
 }

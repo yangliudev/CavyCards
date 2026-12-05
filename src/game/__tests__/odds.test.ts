@@ -1,10 +1,12 @@
 import { RARITIES, type CardSet } from '../card-set';
-import { NO_PACKS_YET } from '../draw-pack';
-import { cardOdds, chanceOfAtLeast, groupSlots, guaranteeStatus, packOdds } from '../odds';
-import { PACK_RULES } from '../rules';
+import { NO_PACKS_YET, type PackRules } from '../draw-pack';
+import { cardOdds, chanceOfAtLeast, groupSlots, guaranteeStatus, luckyPackOdds, packOdds } from '../odds';
+import { PACK_RULES as GAME_PACK_RULES } from '../rules';
 import { PLACEHOLDER_SET } from '../sets/placeholder-set';
 
 const set = PLACEHOLDER_SET;
+/** The game's pack rules with lucky packs left out; lucky packs have their own tests. */
+const PACK_RULES: PackRules = { ...GAME_PACK_RULES, lucky: undefined };
 
 describe('odds', () => {
   it('gives each slot rarity odds that add up to 1', () => {
@@ -29,8 +31,8 @@ describe('odds', () => {
   it('splits a rarity evenly across its cards', () => {
     const holos = cardOdds(set, PACK_RULES).filter((c) => c.card.rarity === 4);
     expect(holos).toHaveLength(2);
-    expect(holos[0].perSlot[4]).toBeCloseTo(0.12 / 2);
-    expect(holos[0].perPack).toBeCloseTo(1 - (1 - 0.05 / 2) * (1 - 0.12 / 2));
+    expect(holos[0].perSlot[4]).toBeCloseTo(0.1 / 2);
+    expect(holos[0].perPack).toBeCloseTo(1 - (1 - 0.04 / 2) * (1 - 0.1 / 2));
   });
 
   it('groups cards in a row with identical odds', () => {
@@ -48,14 +50,37 @@ describe('guaranteeStatus', () => {
     expect(guaranteeStatus(set, PACK_RULES, NO_PACKS_YET).map((g) => [g.minRarity, g.packsLeft])).toEqual([
       [3, 3],
       [4, 15],
+      [5, 40],
     ]);
     expect(
-      guaranteeStatus(set, PACK_RULES, { 1: 0, 2: 0, 3: 2, 4: 14 }).map((g) => g.packsLeft),
-    ).toEqual([1, 1]);
+      guaranteeStatus(set, PACK_RULES, { 1: 0, 2: 0, 3: 2, 4: 14, 5: 39 }).map((g) => g.packsLeft),
+    ).toEqual([1, 1, 1]);
   });
 
   it("leaves out a guarantee the set can't meet", () => {
     const noHolos: CardSet = { ...set, cards: set.cards.filter((c) => c.rarity < 4) };
     expect(guaranteeStatus(noHolos, PACK_RULES, NO_PACKS_YET).map((g) => g.minRarity)).toEqual([3]);
+  });
+
+  describe('with lucky packs', () => {
+    const chance = GAME_PACK_RULES.lucky?.chance ?? 0;
+
+    it('mixes regular and lucky packs by their chance', () => {
+      const regular = chanceOfAtLeast(set, PACK_RULES, 5);
+      const luckyOnly = chanceOfAtLeast(set, { ...PACK_RULES, slots: GAME_PACK_RULES.lucky!.slots }, 5);
+      expect(chanceOfAtLeast(set, GAME_PACK_RULES, 5)).toBeCloseTo((1 - chance) * regular + chance * luckyOnly);
+    });
+
+    it('keeps per-slot card odds adding up to 1', () => {
+      const cards = cardOdds(set, GAME_PACK_RULES);
+      GAME_PACK_RULES.slots.forEach((_, slot) => {
+        expect(cards.reduce((sum, c) => sum + c.perSlot[slot], 0)).toBeCloseTo(1);
+      });
+    });
+
+    it('lists the lucky odds only when packs can be lucky', () => {
+      expect(luckyPackOdds(set, PACK_RULES)).toBeNull();
+      expect(luckyPackOdds(set, GAME_PACK_RULES)?.[0][1]).toBe(0);
+    });
   });
 });

@@ -20,10 +20,10 @@ export type CoatPattern =
   | 'agouti';
 
 /** Card finish. Rarity comes from finishes, not from costlier art. */
-export type Finish = 'plain' | 'goldFrame' | 'holo';
+export type Finish = 'plain' | 'goldFrame' | 'holo' | 'fullArt';
 
-/** Rarity tier, shown as 1–4 pips. Higher is rarer. */
-export type Rarity = 1 | 2 | 3 | 4;
+/** Rarity tier, shown as 1–5 pips. Higher is rarer. */
+export type Rarity = 1 | 2 | 3 | 4 | 5;
 
 export interface PigLook {
   breed: Breed;

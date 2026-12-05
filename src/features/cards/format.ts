@@ -4,16 +4,20 @@ const FINISH_LABEL: Record<Finish, string | null> = {
   plain: null,
   goldFrame: 'Gold frame',
   holo: 'Holo',
+  fullArt: 'Full art',
 };
+
+/** The most pips a card can have. */
+const MAX_RARITY = 5;
 
 /** A special finish's name, "Gold frame" or "Holo"; null for a plain card. */
 export function finishLabel(finish: Finish): string | null {
   return FINISH_LABEL[finish];
 }
 
-/** A rarity as filled and empty pips: 3 → "●●●○". */
+/** A rarity as filled and empty pips: 3 → "●●●○○". */
 export function rarityPips(rarity: Rarity): string {
-  return '●'.repeat(rarity) + '○'.repeat(4 - rarity);
+  return '●'.repeat(rarity) + '○'.repeat(MAX_RARITY - rarity);
 }
 
 /**

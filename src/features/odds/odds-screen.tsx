@@ -9,32 +9,38 @@ import type { CardDef, Rarity } from '@/features/cards/types';
 import { babyRarityOdds } from '@/game/breeding';
 import { cardsByRarity, RARITIES } from '@/game/card-set';
 import { copiesOf } from '@/game/collection';
-import { cardOdds, chanceOfAtLeast, groupSlots, guaranteeStatus, packOdds } from '@/game/odds';
-import type { PackTimerRules } from '@/game/pack-timer';
-import { GAME_RULES } from '@/game/rules';
+import { cardOdds, chanceOfAtLeast, groupSlots, guaranteeStatus, luckyPackOdds, packOdds, type SlotGroup } from '@/game/odds';
+import { GAME_RULES, type GameRules } from '@/game/rules';
 import { useGameStore } from '@/game/store';
 
-const FINISH_NAME: Record<CardDef['finish'], string | null> = {
+const FINISH_NOTE: Record<CardDef['finish'], string | null> = {
   plain: null,
-  goldFrame: 'a gold frame',
-  holo: 'holo foil',
+  goldFrame: 'have a gold frame',
+  holo: 'have holo foil',
+  fullArt: 'are full art',
 };
 
-/** "●●●○ cards have a gold frame", for each rarity whose cards all share a special finish. */
+/** "●●●○○ cards have a gold frame", for each rarity whose cards all share a special finish. */
 function finishNotes(byRarity: Record<Rarity, readonly CardDef[]>): string[] {
   return RARITIES.flatMap((r) => {
     const finishes = new Set(byRarity[r].map((card) => card.finish));
-    const name = finishes.size === 1 ? FINISH_NAME[[...finishes][0]] : null;
-    return name ? [`${rarityPips(r)} cards have ${name}.`] : [];
+    const note = finishes.size === 1 ? FINISH_NOTE[[...finishes][0]] : null;
+    return note ? [`${rarityPips(r)} cards ${note}.`] : [];
   });
 }
 
-function describeTimer(timer: PackTimerRules): string {
-  const hours = timer.intervalMs / 3_600_000;
-  const every = Number.isInteger(hours)
-    ? `${hours} ${hours === 1 ? 'hour' : 'hours'}`
-    : `${Math.round(timer.intervalMs / 60_000)} minutes`;
-  return `You get a free pack every ${every}. Up to ${timer.maxStored} wait for you while you're away.`;
+function describeEvery(ms: number): string {
+  const hours = ms / 3_600_000;
+  return Number.isInteger(hours) ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : `${Math.round(ms / 60_000)} minutes`;
+}
+
+function describeEarning({ timer, treats, herd, goals, show }: GameRules): string[] {
+  return [
+    `You get a free pack every ${describeEvery(timer.intervalMs)}. Up to ${timer.maxStored} wait for you while you're away.`,
+    `Extra packs cost ${treats.packPrice} treats. Your herd earns them: ${herd.reward.food} for the veggie a hungry guinea pig wants, ${herd.reward.pets} for petting one that wants attention and ${herd.zoomies.reward} for catching one doing zoomies, up to ${treats.dailyCap} a day.`,
+    `Friends give gifts: a guinea pig reaching a new friendship level gives ${herd.friendship.giftPerLevel} treats times the level.`,
+    `Daily goals pay ${goals.reward} treats each, and ${goals.bonus} more for finishing all ${goals.perDay}. The Cavy Show pays ${show.prizes.join(', ').replace(/, (\d+)$/, ' or $1')} treats by place.`,
+  ];
 }
 
 /**
@@ -46,12 +52,15 @@ export function OddsScreen() {
   const insets = useSafeAreaInsets();
   const collection = useGameStore((s) => s.collection);
   const packsSince = useGameStore((s) => s.packsSince);
-  const { set, pack, timer, breeding } = GAME_RULES;
+  const { set, pack, breeding } = GAME_RULES;
 
   const byRarity = cardsByRarity(set);
   const rarities = RARITIES.filter((r) => byRarity[r].length > 0);
   const topRarity = rarities.at(-1);
   const slotGroups = groupSlots(packOdds(set, pack));
+  const lucky = luckyPackOdds(set, pack);
+  const luckyGroups = lucky ? groupSlots(lucky) : null;
+  const luckyChance = pack.lucky?.chance ?? 0;
   const guarantees = guaranteeStatus(set, pack, packsSince);
   const cards = cardOdds(set, pack).sort((a, b) => a.card.number - b.card.number);
   const babyRarity = babyRarityOdds(set, breeding);
@@ -80,30 +89,22 @@ export function OddsScreen() {
         </Section>
 
         <Section title="Card by card">
-          <View style={styles.tableRow}>
-            <Text style={[styles.cellLabel, styles.headerText]}> </Text>
-            {rarities.map((r) => (
-              <Text key={r} style={[styles.cell, styles.headerText]}>
-                {rarityPips(r)}
-              </Text>
-            ))}
-          </View>
-          {slotGroups.map((group) => (
-            <View key={group.from} style={styles.tableRow}>
-              <Text style={styles.cellLabel}>
-                {group.from === group.to ? `Card ${group.from}` : `Cards ${group.from}–${group.to}`}
-              </Text>
-              {rarities.map((r) => (
-                <Text key={r} style={styles.cell}>
-                  {formatPercent(group.odds[r])}
-                </Text>
-              ))}
-            </View>
-          ))}
+          <SlotTable groups={slotGroups} rarities={rarities} />
           <Text style={styles.note}>
             Cards are revealed in this order. Within a rarity, every card is equally likely.
           </Text>
         </Section>
+
+        {luckyGroups && (
+          <Section title="Lucky packs">
+            <Text style={styles.body}>
+              About 1 in {Math.round(1 / luckyChance)} packs ({formatPercent(luckyChance)}) is a lucky pack, with these odds
+              instead:
+            </Text>
+            <SlotTable groups={luckyGroups} rarities={rarities} />
+            <Text style={styles.note}>The chances above and below already count lucky packs in.</Text>
+          </Section>
+        )}
 
         {guarantees.length > 0 && (
           <Section title="Guarantees">
@@ -148,11 +149,43 @@ export function OddsScreen() {
           </Text>
         </Section>
 
-        <Section title="Free packs">
-          <Text style={styles.body}>{describeTimer(timer)}</Text>
+        <Section title="Getting packs">
+          {describeEarning(GAME_RULES).map((line) => (
+            <Text key={line} style={styles.body}>
+              {line}
+            </Text>
+          ))}
         </Section>
       </ScrollView>
     </View>
+  );
+}
+
+/** Rarity odds for each card position, with runs of identical positions shown once. */
+function SlotTable({ groups, rarities }: { groups: SlotGroup[]; rarities: Rarity[] }) {
+  return (
+    <>
+      <View style={styles.tableRow}>
+        <Text style={[styles.cellLabel, styles.headerText]}> </Text>
+        {rarities.map((r) => (
+          <Text key={r} style={[styles.cell, styles.headerText]}>
+            {rarityPips(r)}
+          </Text>
+        ))}
+      </View>
+      {groups.map((group) => (
+        <View key={group.from} style={styles.tableRow}>
+          <Text style={styles.cellLabel}>
+            {group.from === group.to ? `Card ${group.from}` : `Cards ${group.from}–${group.to}`}
+          </Text>
+          {rarities.map((r) => (
+            <Text key={r} style={styles.cell}>
+              {formatPercent(group.odds[r])}
+            </Text>
+          ))}
+        </View>
+      ))}
+    </>
   );
 }
 

@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import {
+import Animated, {
   Easing,
   useAnimatedReaction,
   useDerivedValue,
@@ -11,15 +11,19 @@ import {
   withSequence,
   withSpring,
   withTiming,
+  ZoomIn,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { useCardFonts } from '@/features/cards/card-face';
+import { foilStrength, useCardFonts } from '@/features/cards/card-face';
 import type { Tilt } from '@/features/cards/card-view';
 import type { CardDef } from '@/features/cards/types';
 import { useCardArt } from '@/features/cards/use-card-art';
 import { useDeviceTilt } from '@/features/cards/use-device-tilt';
+import { feel } from '@/features/feel/haptics';
+import { GoalsPill } from '@/features/goals/goals-pill';
+import { Countdown } from '@/features/time/countdown';
 import { progressInSet } from '@/game/collection';
 import type { OpenedPack } from '@/game/game-state';
 import { GAME_RULES, PACK_SIZE } from '@/game/rules';
@@ -37,6 +41,10 @@ const Phase = { Sealed: 0, Opening: 1, Revealing: 2, Done: 3 } as const;
 type PhaseValue = (typeof Phase)[keyof typeof Phase];
 
 const OPEN_MS = 1100;
+/** How long a pack holding something special shakes and glows before it opens. */
+const CHARGE_MS = 950;
+const RUMBLE_TICKS = 7;
+const LUCKY_GLOW = '#ffd36a';
 const FLIP_MS = 520;
 const MOVE_MS = 420;
 const SPREAD_MS = 650;
@@ -48,6 +56,7 @@ const GLOW: Record<CardDef['finish'], string | null> = {
   plain: null,
   goldFrame: '#ffcf5a',
   holo: '#e9a8ff',
+  fullArt: '#8fd8ff',
 };
 
 /** Special finishes wait face down (glowing) for a tap; plain cards flip on their own. */
@@ -61,15 +70,36 @@ const isNewAt = (pack: OpenedPack, index: number) => {
 
 const NO_CARDS: CardDef[] = [];
 
+/** The glow for a pack worth a build-up (lucky, or holding a holo or full art), or null. */
+function specialGlow(pack: OpenedPack): string | null {
+  if (pack.lucky) return LUCKY_GLOW;
+  if (pack.cards.some((c) => c.finish === 'fullArt')) return GLOW.fullArt;
+  if (pack.cards.some((c) => c.finish === 'holo')) return GLOW.holo;
+  return null;
+}
+
+/** A soft rumble while the pack charges, then a thud as it bursts. */
+function rumble() {
+  let ticks = 0;
+  const id = setInterval(() => {
+    feel('tick');
+    ticks += 1;
+    if (ticks >= RUMBLE_TICKS) clearInterval(id);
+  }, CHARGE_MS / RUMBLE_TICKS);
+  setTimeout(() => feel('thud'), 160 + CHARGE_MS);
+}
+
 /**
- * The pack screen: tear open a free pack, reveal its cards, then a spread.
- * Tearing spends the pack from the saved game. It started as the renderer
- * test, so the frame-rate pill and the stress toggles are still here.
+ * The pack screen: tear open a pack, reveal its cards, then a spread.
+ * Tearing spends a free pack from the timer, or the price in treats when none
+ * is ready. A pack holding a holo or full art (or a lucky pack) shakes and
+ * glows before it opens. It started as the renderer test, so the frame-rate
+ * pill and the stress toggles are still here.
  *
  * Everything is drawn in one Skia canvas. Animation state lives in shared
  * values and the gesture runs on the UI thread, so the JS thread is idle
- * during the sequence; React only re-renders when a pack is opened, the pack
- * supply changes or a test toggle changes.
+ * during the sequence; React only re-renders when a pack is opened, the
+ * treats change or a test toggle changes.
  */
 export function PackOpeningScreen() {
   // Measure the root view rather than trust the window size: the tab bar takes
@@ -88,6 +118,10 @@ export function PackOpeningScreen() {
   const [pack, setPack] = useState<OpenedPack | null>(null);
   const cards = pack?.cards ?? NO_CARDS;
   const supply = usePackSupply();
+  const treats = useGameStore((s) => s.treats);
+  const price = GAME_RULES.treats.packPrice;
+  const affordable = treats >= price;
+  const canOpenNow = supply.ready > 0 || affordable;
   const collection = useGameStore((s) => s.collection);
   const progress = progressInSet(collection, GAME_RULES.set);
   const [uiPhase, setUiPhase] = useState<PhaseValue>(Phase.Sealed);
@@ -113,10 +147,14 @@ export function PackOpeningScreen() {
   const dragTilt = useSharedValue<Tilt>({ x: 0, y: 0 });
   const touchStart = useSharedValue({ x: 0, y: 0, t: 0 });
   const lastPan = useSharedValue({ vx: 0 });
+  const charge = useSharedValue(0);
+  const chargeOn = useSharedValue(false);
+  const chargeColor = useSharedValue(LUCKY_GLOW);
+  const finishes = useSharedValue<CardDef['finish'][]>([]);
 
   useEffect(() => {
-    canOpen.set(supply.ready > 0);
-  }, [canOpen, supply.ready]);
+    canOpen.set(canOpenNow);
+  }, [canOpen, canOpenNow]);
 
   // A sealed pack the player can't open yet is dimmed.
   const sealedOpacity = useDerivedValue(() => (phase.get() !== Phase.Sealed || canOpen.get() ? 1 : 0.45));
@@ -125,6 +163,16 @@ export function PackOpeningScreen() {
     () => phase.get(),
     (current, previous) => {
       if (current !== previous) scheduleOnRN(setUiPhase, current);
+    },
+  );
+
+  // A haptic as each card flips, stronger for rarer finishes. Odd steps are flips.
+  useAnimatedReaction(
+    () => stepTarget.get(),
+    (target, previous) => {
+      if (target === previous || target % 2 === 0 || target > SPREAD_STEP) return;
+      const finish = finishes.get()[(target - 1) / 2];
+      scheduleOnRN(feel, finish === 'holo' || finish === 'fullArt' ? 'thud' : finish === 'goldFrame' ? 'success' : 'tick');
     },
   );
 
@@ -137,6 +185,10 @@ export function PackOpeningScreen() {
   const resetStage = () => {
     setPack(null);
     needsTap.set([]);
+    finishes.set([]);
+    charge.set(0);
+    chargeOn.set(false);
+    particleCount.set(moreConfetti ? MAX_PARTICLES : NORMAL_PARTICLES);
     tear.set(0);
     opened.set(0);
     burst.set(0);
@@ -156,23 +208,47 @@ export function PackOpeningScreen() {
     }
     setPack(result);
     needsTap.set(needsTapFlags(result.cards));
+    finishes.set(result.cards.map((c) => c.finish));
+    feel('tap');
+    const glow = specialGlow(result);
+    if (glow) {
+      chargeColor.set(glow);
+      chargeOn.set(true);
+      particleCount.set(MAX_PARTICLES);
+      rumble();
+    }
+  };
+
+  const burstOpen = () => {
+    'worklet';
+    burst.set(0);
+    burst.set(withTiming(1, { duration: BURST_MS, easing: Easing.linear }));
+    opened.set(
+      withTiming(1, { duration: OPEN_MS, easing: Easing.linear }, (done) => {
+        if (!done) return;
+        phase.set(Phase.Revealing);
+        if (needsTap.get()[0] === 0) goTo(1, FLIP_MS);
+      }),
+    );
   };
 
   const startOpening = () => {
     'worklet';
     if (phase.get() !== Phase.Sealed || !canOpen.get()) return;
     phase.set(Phase.Opening);
+    // The draw happens on the JS thread now, well before the tear finishes,
+    // so by then chargeOn says whether this pack builds up first.
     scheduleOnRN(spendPack);
     tear.set(
       withTiming(1, { duration: 160 }, (finished) => {
         if (!finished) return;
-        burst.set(0);
-        burst.set(withTiming(1, { duration: BURST_MS, easing: Easing.linear }));
-        opened.set(
-          withTiming(1, { duration: OPEN_MS, easing: Easing.linear }, (done) => {
-            if (!done) return;
-            phase.set(Phase.Revealing);
-            if (needsTap.get()[0] === 0) goTo(1, FLIP_MS);
+        if (!chargeOn.get()) {
+          burstOpen();
+          return;
+        }
+        charge.set(
+          withTiming(1, { duration: CHARGE_MS, easing: Easing.in(Easing.quad) }, (charged) => {
+            if (charged) burstOpen();
           }),
         );
       }),
@@ -275,7 +351,16 @@ export function PackOpeningScreen() {
           </Circle>
 
           <Group opacity={sealedOpacity}>
-            <SealedPack layout={layout} tilt={deviceTilt} clock={clock} tear={tear} opened={opened} cachedArt={cachedArt} />
+            <SealedPack
+              layout={layout}
+              tilt={deviceTilt}
+              clock={clock}
+              tear={tear}
+              opened={opened}
+              cachedArt={cachedArt}
+              charge={charge}
+              chargeColor={chargeColor}
+            />
           </Group>
 
           {/* Drawn back to front so card 0 sits on top of the stack. */}
@@ -289,7 +374,7 @@ export function PackOpeningScreen() {
                 fonts={fonts}
                 faceImage={cardArt.faces[card.id] ?? null}
                 backImage={cardArt.back}
-                holoStrength={card.finish === 'holo' ? 1 : allHolo ? 0.9 : 0}
+                holoStrength={Math.max(foilStrength(card), allHolo ? 0.9 : 0)}
                 glowColor={GLOW[card.finish]}
                 step={step}
                 opened={opened}
@@ -315,49 +400,63 @@ export function PackOpeningScreen() {
       <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
         <FrameStats tiltSource={tiltSource} />
         {(uiPhase === Phase.Sealed || uiPhase === Phase.Done) && (
-          <Pressable
-            style={styles.status}
-            onPress={() => router.push('/odds')}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityHint="Shows the pack odds">
-            <Text style={styles.statusStrong}>
-              {uiPhase === Phase.Done
-                ? newCardsLabel(pack?.newCardIds.length ?? 0)
-                : supply.ready > 0
-                  ? `${supply.ready} ${supply.ready === 1 ? 'pack' : 'packs'} ready`
-                  : 'No packs ready'}
-            </Text>
-            <Text style={styles.statusText}>
-              {progress.owned} / {progress.total} collected
-            </Text>
-            <Text style={styles.statusLink}>Pack odds ›</Text>
-          </Pressable>
+          <View style={styles.status}>
+            <Pressable
+              style={styles.status}
+              onPress={() => router.push('/odds')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityHint="Shows the pack odds">
+              <Text style={styles.statusStrong}>
+                {uiPhase === Phase.Done ? (
+                  newCardsLabel(pack?.newCardIds.length ?? 0)
+                ) : supply.ready > 0 ? (
+                  `${supply.ready} free ${supply.ready === 1 ? 'pack' : 'packs'} ready`
+                ) : supply.nextPackAt !== null ? (
+                  <>
+                    Free pack in <Countdown to={supply.nextPackAt} />
+                  </>
+                ) : (
+                  'No free packs'
+                )}
+              </Text>
+              <Text style={styles.statusText}>
+                🥕 {treats} · {progress.owned} / {progress.total} collected
+              </Text>
+              <Text style={styles.statusLink}>Pack odds ›</Text>
+            </Pressable>
+            <View style={styles.goals}>
+              <GoalsPill />
+            </View>
+          </View>
         )}
       </View>
+
+      {pack?.lucky && uiPhase !== Phase.Sealed && (
+        <Animated.View entering={ZoomIn.springify()} style={[styles.lucky, { top: insets.top + 96 }]} pointerEvents="none">
+          <Text style={styles.luckyText}>✨ Lucky pack! ✨</Text>
+        </Animated.View>
+      )}
 
       <View style={[styles.bottom, { paddingBottom: 10 }]} pointerEvents="box-none">
         {uiPhase === Phase.Done ? (
           <Pressable style={styles.button} onPress={resetStage}>
-            <Text style={styles.buttonText}>{supply.ready > 0 ? 'Open another pack' : 'Done'}</Text>
+            <Text style={styles.buttonText}>{canOpenNow ? 'Open another pack' : 'Done'}</Text>
+          </Pressable>
+        ) : uiPhase === Phase.Sealed && !canOpenNow ? (
+          // The status above counts down to the next free pack; the herd says how many treats are missing.
+          <Pressable style={styles.button} onPress={() => router.navigate('/herd')}>
+            <Text style={styles.buttonText}>Earn treats in your herd</Text>
           </Pressable>
         ) : (
           <Text style={styles.hint}>
-            {uiPhase === Phase.Sealed ? (
-              supply.ready > 0 ? (
-                'Swipe across the top to open, or tap'
-              ) : supply.nextPackAt !== null ? (
-                <>
-                  Next pack in <Countdown to={supply.nextPackAt} />
-                </>
-              ) : (
-                ' '
-              )
-            ) : uiPhase === Phase.Revealing ? (
-              'Tap to reveal · tilt your phone or drag to inspect'
-            ) : (
-              ' '
-            )}
+            {uiPhase === Phase.Sealed
+              ? supply.ready > 0
+                ? 'Swipe across the top to open, or tap · free'
+                : `Swipe or tap to open one for ${price} treats`
+              : uiPhase === Phase.Revealing
+                ? 'Tap to reveal · tilt your phone or drag to inspect'
+                : ' '}
           </Text>
         )}
         <View style={styles.toggles}>
@@ -376,6 +475,7 @@ export function PackOpeningScreen() {
         </View>
         <View style={styles.toggles}>
           <Chip label="Refill packs" on={false} onPress={() => useGameStore.getState().refillPacks()} />
+          <Chip label="Add treats" on={false} onPress={() => useGameStore.getState().addTreats()} />
           <Chip label="Reset save" on={false} onPress={resetSave} />
         </View>
       </View>
@@ -386,21 +486,6 @@ export function PackOpeningScreen() {
 function newCardsLabel(count: number): string {
   if (count === 0) return 'No new cards';
   return count === 1 ? '1 new card' : `${count} new cards`;
-}
-
-/** Time left until `to`, as h:mm:ss, ticking every second. */
-function Countdown({ to }: { to: number }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  const total = Math.max(0, Math.ceil((to - now) / 1000));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return <>{h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`}</>;
 }
 
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
@@ -415,6 +500,18 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fdf3e7' },
   top: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between' },
   status: { alignItems: 'flex-end' },
+  goals: { marginTop: 8 },
+  lucky: {
+    position: 'absolute',
+    alignSelf: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: '#fff4cf',
+    borderWidth: 2,
+    borderColor: '#f2c94c',
+  },
+  luckyText: { color: '#8a5a12', fontSize: 18, fontWeight: '800' },
   statusStrong: { color: '#5a3b2e', fontSize: 13, fontWeight: '700' },
   statusText: { color: '#8a6f5c', fontSize: 12, fontWeight: '500' },
   statusLink: { color: '#c0603f', fontSize: 12, fontWeight: '700', marginTop: 2 },

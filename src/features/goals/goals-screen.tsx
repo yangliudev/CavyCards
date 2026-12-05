@@ -1,0 +1,190 @@
+import { router, type Href } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { CloseButton } from '@/components/close-button';
+import { feel } from '@/features/feel/haptics';
+import { Countdown, nextMidnight } from '@/features/time/countdown';
+import { useNow } from '@/features/time/use-now';
+import { goalDone, goalTarget, type GoalKind } from '@/game/goals';
+import { GAME_RULES } from '@/game/rules';
+import { useGameStore } from '@/game/store';
+
+const BROWN = '#4a3128';
+const MUTED = '#8a6f5c';
+const ACCENT = '#c0603f';
+
+const GOALS: Record<GoalKind, { icon: string; label: (n: number) => string; go: Href; where: string }> = {
+  feed: {
+    icon: '🥕',
+    label: (n) => (n === 1 ? 'Feed a hungry guinea pig' : `Feed ${n} hungry guinea pigs`),
+    go: '/herd',
+    where: 'Herd',
+  },
+  pet: {
+    icon: '💕',
+    label: (n) => (n === 1 ? 'Pet a guinea pig that wants attention' : `Pet ${n} guinea pigs that want attention`),
+    go: '/herd',
+    where: 'Herd',
+  },
+  zoomies: { icon: '💨', label: () => 'Catch a guinea pig doing zoomies', go: '/herd', where: 'Herd' },
+  open: { icon: '🎴', label: (n) => (n === 1 ? 'Open a pack' : `Open ${n} packs`), go: '/', where: 'Packs' },
+  newCard: { icon: '✨', label: () => 'Find a card you didn’t have', go: '/', where: 'Packs' },
+  breed: { icon: '🍼', label: () => 'Breed a baby', go: '/breed', where: 'Breed' },
+  show: { icon: '🏅', label: () => 'Enter the Cavy Show', go: '/show', where: 'Show' },
+};
+
+/** Today's goals: progress, claiming each one's treats, and the bonus for all of them. */
+export function GoalsScreen() {
+  const insets = useSafeAreaInsets();
+  const goals = useGameStore((s) => s.goals);
+  const treats = useGameStore((s) => s.treats);
+  const rules = GAME_RULES.goals;
+  const now = useNow(30_000);
+  // Shows "+5 🥕" floating up from whatever was just claimed.
+  const [claimed, setClaimed] = useState<{ kind: GoalKind | 'bonus'; key: number } | null>(null);
+  const claims = useRef(0);
+
+  useEffect(() => {
+    useGameStore.getState().settle();
+  }, []);
+
+  const claim = (kind: GoalKind | 'bonus') => {
+    if (useGameStore.getState().claim(kind) === null) return;
+    feel('success');
+    claims.current += 1;
+    const key = claims.current;
+    setClaimed({ kind, key });
+    setTimeout(() => setClaimed((c) => (c?.key === key ? null : c)), 1100);
+  };
+
+  const go = (href: Href) => {
+    router.dismiss();
+    router.navigate(href);
+  };
+
+  const allClaimed = goals.kinds.length > 0 && goals.claimed.length === goals.kinds.length;
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
+      <CloseButton />
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Today’s goals</Text>
+          <View style={styles.treats}>
+            <Text style={styles.treatsText}>🥕 {treats}</Text>
+          </View>
+        </View>
+        <Text style={styles.lead}>
+          New goals in <Countdown to={nextMidnight(now)} />
+        </Text>
+
+        {goals.kinds.map((kind) => {
+          const def = GOALS[kind];
+          const target = goalTarget(rules, kind);
+          const count = Math.min(goals.progress[kind] ?? 0, target);
+          const done = goalDone(goals, rules, kind);
+          const isClaimed = goals.claimed.includes(kind);
+          return (
+            <View key={kind} style={[styles.goal, isClaimed && styles.goalClaimed]}>
+              <Text style={styles.icon}>{def.icon}</Text>
+              <View style={styles.goalBody}>
+                <Text style={styles.goalLabel}>{def.label(target)}</Text>
+                <View style={styles.track}>
+                  <View style={[styles.fill, { width: `${(count / target) * 100}%` }, done && styles.fillDone]} />
+                </View>
+                <Text style={styles.goalMeta}>
+                  {count} of {target} · {rules.reward} treats
+                </Text>
+              </View>
+              {isClaimed ? (
+                <Text style={styles.claimedText}>Claimed ✓</Text>
+              ) : done ? (
+                <Pressable style={styles.claim} onPress={() => claim(kind)} accessibilityRole="button">
+                  <Text style={styles.claimText}>Claim</Text>
+                </Pressable>
+              ) : (
+                <Pressable onPress={() => go(def.go)} hitSlop={8} accessibilityRole="link">
+                  <Text style={styles.goText}>{def.where} ›</Text>
+                </Pressable>
+              )}
+              {claimed?.kind === kind && <Plus key={claimed.key} amount={rules.reward} />}
+            </View>
+          );
+        })}
+
+        {goals.kinds.length > 0 && (
+          <View style={[styles.goal, styles.bonus, goals.bonusClaimed && styles.goalClaimed]}>
+            <Text style={styles.icon}>🎁</Text>
+            <View style={styles.goalBody}>
+              <Text style={styles.goalLabel}>Claim all {goals.kinds.length} goals</Text>
+              <Text style={styles.goalMeta}>A bonus of {rules.bonus} treats</Text>
+            </View>
+            {goals.bonusClaimed ? (
+              <Text style={styles.claimedText}>Claimed ✓</Text>
+            ) : allClaimed ? (
+              <Pressable style={styles.claim} onPress={() => claim('bonus')} accessibilityRole="button">
+                <Text style={styles.claimText}>Claim</Text>
+              </Pressable>
+            ) : null}
+            {claimed?.kind === 'bonus' && <Plus key={claimed.key} amount={rules.bonus} />}
+          </View>
+        )}
+
+        {goals.kinds.length === 0 && <Text style={styles.lead}>Open a pack to get your first goals.</Text>}
+      </ScrollView>
+    </View>
+  );
+}
+
+function Plus({ amount }: { amount: number }) {
+  return (
+    <Animated.View entering={FadeInDown.duration(250)} exiting={FadeOutUp.duration(400)} style={styles.plus} pointerEvents="none">
+      <Text style={styles.plusText}>+{amount} 🥕</Text>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#fdf3e7' },
+  content: { paddingHorizontal: 20, paddingTop: 12, gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { color: BROWN, fontSize: 28, fontWeight: '800' },
+  treats: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.8)',
+    borderWidth: 1,
+    borderColor: '#efd9c2',
+  },
+  treatsText: { color: BROWN, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  lead: { color: MUTED, fontSize: 15, fontWeight: '600', marginTop: -4, fontVariant: ['tabular-nums'] },
+  goal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: 'rgba(255,255,255,0.75)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#efdfcd',
+    padding: 14,
+  },
+  goalClaimed: { opacity: 0.6 },
+  bonus: { borderStyle: 'dashed', borderColor: '#e2b48f' },
+  icon: { fontSize: 28, width: 36, textAlign: 'center' },
+  goalBody: { flex: 1, gap: 5 },
+  goalLabel: { color: BROWN, fontSize: 15, fontWeight: '700' },
+  track: { height: 7, borderRadius: 4, backgroundColor: '#efdfcd', overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 4, backgroundColor: '#e8a07e' },
+  fillDone: { backgroundColor: '#7cbf6a' },
+  goalMeta: { color: MUTED, fontSize: 12, fontWeight: '500' },
+  claim: { backgroundColor: ACCENT, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999 },
+  claimText: { color: 'white', fontSize: 14, fontWeight: '800' },
+  claimedText: { color: '#5d9a4e', fontSize: 13, fontWeight: '700' },
+  goText: { color: ACCENT, fontSize: 13, fontWeight: '700' },
+  plus: { position: 'absolute', right: 18, top: -14 },
+  plusText: { color: ACCENT, fontSize: 16, fontWeight: '800' },
+});

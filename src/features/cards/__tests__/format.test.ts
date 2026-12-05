@@ -16,8 +16,8 @@ describe('formatPercent', () => {
 });
 
 describe('rarityPips', () => {
-  it('fills one pip per rarity level out of four', () => {
-    expect(rarityPips(1)).toBe('●○○○');
-    expect(rarityPips(4)).toBe('●●●●');
+  it('fills one pip per rarity level out of five', () => {
+    expect(rarityPips(1)).toBe('●○○○○');
+    expect(rarityPips(5)).toBe('●●●●●');
   });
 });

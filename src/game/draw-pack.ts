@@ -16,10 +16,22 @@ export interface Guarantee {
   withinPacks: number;
 }
 
+/**
+ * Now and then a pack is lucky: every slot draws from richer odds instead.
+ * The odds screen shows the chance and the lucky odds too.
+ */
+export interface LuckyPackRules {
+  /** The chance that a pack is lucky, 0..1. */
+  chance: number;
+  /** One weight table per card, like PackRules.slots, and the same length. */
+  slots: readonly RarityWeights[];
+}
+
 export interface PackRules {
   /** One weight table per card, in reveal order. Its length is the pack size. */
   slots: readonly RarityWeights[];
   guarantees: readonly Guarantee[];
+  lucky?: LuckyPackRules;
 }
 
 /**
@@ -28,11 +40,11 @@ export interface PackRules {
  */
 export type PacksSince = Readonly<Record<Rarity, number>>;
 
-export const NO_PACKS_YET: PacksSince = { 1: 0, 2: 0, 3: 0, 4: 0 };
+export const NO_PACKS_YET: PacksSince = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
 
 export type RarityOdds = Readonly<Record<Rarity, number>>;
 
-const EQUAL_WEIGHTS: RarityWeights = { 1: 1, 2: 1, 3: 1, 4: 1 };
+const EQUAL_WEIGHTS: RarityWeights = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 };
 
 /**
  * The chance of each rarity in one slot, as actually drawn from this set.
@@ -44,7 +56,7 @@ const EQUAL_WEIGHTS: RarityWeights = { 1: 1, 2: 1, 3: 1, 4: 1 };
 export function slotOdds(byRarity: CardsByRarity, weights: RarityWeights, minRarity: Rarity = 1): RarityOdds {
   const usable = (r: Rarity) => (r >= minRarity && byRarity[r].length > 0 ? Math.max(0, weights[r]) : 0);
   const total = RARITIES.reduce((sum, r) => sum + usable(r), 0);
-  const odds: Record<Rarity, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  const odds: Record<Rarity, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   if (total > 0) for (const r of RARITIES) odds[r] = usable(r) / total;
   return odds;
 }
@@ -66,18 +78,23 @@ export interface PackDraw {
   packsSince: PacksSince;
   /** The minimum rarity a guarantee forced onto the last card, or null if none fired. */
   guaranteed: Rarity | null;
+  /** It drew from the lucky odds. */
+  lucky: boolean;
 }
 
 /**
- * Draws one pack: for each slot, a rarity from that slot's odds, then a card
- * of that rarity, each equally likely. Cards can repeat within a pack.
+ * Draws one pack: first whether it's lucky, then for each slot a rarity from
+ * that slot's odds, then a card of that rarity, each equally likely. Cards
+ * can repeat within a pack.
  */
 export function drawPack(set: CardSet, rules: PackRules, packsSince: PacksSince, rng: Rng): PackDraw {
   const byRarity = cardsByRarity(set);
   const guaranteed = dueGuarantee(rules, packsSince, byRarity);
   const lastSlot = rules.slots.length - 1;
+  const lucky = rules.lucky !== undefined && rng() < rules.lucky.chance;
+  const slots = lucky && rules.lucky ? rules.lucky.slots : rules.slots;
 
-  const cards = rules.slots.map((weights, slot) => {
+  const cards = slots.map((weights, slot) => {
     let odds = slotOdds(byRarity, weights);
     if (slot === lastSlot && guaranteed !== null) {
       odds = slotOdds(byRarity, weights, guaranteed);
@@ -92,8 +109,8 @@ export function drawPack(set: CardSet, rules: PackRules, packsSince: PacksSince,
   });
 
   const best = Math.max(...cards.map((card) => card.rarity));
-  const next: Record<Rarity, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  const next: Record<Rarity, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   for (const r of RARITIES) next[r] = best >= r ? 0 : packsSince[r] + 1;
 
-  return { cards, packsSince: next, guaranteed };
+  return { cards, packsSince: next, guaranteed, lucky };
 }
