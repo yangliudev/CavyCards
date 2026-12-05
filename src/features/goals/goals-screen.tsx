@@ -30,6 +30,12 @@ const GOALS: Record<GoalKind, { icon: string; label: (n: number) => string; go: 
     where: 'Herd',
   },
   zoomies: { icon: '💨', label: () => 'Catch a guinea pig doing zoomies', go: '/herd', where: 'Herd' },
+  collect: {
+    icon: '🧺',
+    label: (n) => (n === 1 ? 'Collect treats from your herd' : `Collect treats from your herd ${n} times`),
+    go: '/herd',
+    where: 'Herd',
+  },
   open: { icon: '🎴', label: (n) => (n === 1 ? 'Open a pack' : `Open ${n} packs`), go: '/', where: 'Packs' },
   newCard: { icon: '✨', label: () => 'Find a card you didn’t have', go: '/', where: 'Packs' },
   breed: { icon: '🍼', label: () => 'Breed a baby', go: '/breed', where: 'Breed' },

@@ -1,6 +1,6 @@
 # Set 1 draft: "Meet the Herd"
 
-**Status:** a draft for the user to edit (2026-12-04). Nothing in the game uses it yet; the game still plays the 10 placeholder cards and two full-art test cards. Names, combinations and rarities are all open to change.
+**Status:** a draft for the user to edit (2026-12-04). Nothing in the game uses it yet; the game still plays the 10 placeholder cards, two full-art test cards and 10 placeholder items. Names, combinations and rarities are all open to change.
 
 ## Theme
 
@@ -14,6 +14,17 @@ A first set that introduces every breed and coat pattern in the game, working ti
 - **The rares are the showiest combinations:** long or curly coats with Himalayan, Dalmatian or roan, and the hairless Skinny pigs.
 - **Full-art cards are named for guinea pig behaviors:** Popcorn (popcorning), Zoomie (zoomies), Wheekers (wheeking) and Rumble (rumblestrutting). Each is a combination no other card uses, and breeding can aim for them like any rare. For example, for Wheekers (Silkie · Tort & White), breed a Silkie with a Tort & White.
 - **Each card is a different breed and pattern,** except Lavender, a gold-frame lilac American Self: a color variant of Biscuit. Breeding can't aim between those two, because color isn't a trait.
+
+## Items
+
+Item cards (hay, food, toys and hideouts for the herd's pen) were added to the game on 2026-12-04, after this draft, and the draft has none yet. In the game, items are in the same pool as guinea pigs, each as likely as a guinea pig of its rarity. Adding them to this set would:
+- make it bigger: 10 items, like the placeholders, would make it 74 cards;
+- give fewer guinea pigs per pack, since each item takes its share of its rarity's pulls;
+- make it take longer to finish than the times below, which are for the 64 guinea pigs alone.
+
+Evolving, also added on 2026-12-04, works the other way: a guinea pig in the herd becomes a card one rarity up after 1 to 7 days. That should shorten the slow end of the set, but it isn't in the simulation yet. Simulate again once the items are chosen.
+
+The herd's pen, also added on 2026-12-04, opens two more areas as the player finds more different guinea pigs: today at 8 and 12 found, set for the 12 placeholder guinea pigs (`HERD_RULES.areas.openAt` in `src/game/rules.ts`). With this set's 64 guinea pigs those numbers need raising, still low enough that the areas open well before the set is finished.
 
 ## How long the set takes
 
@@ -128,3 +139,5 @@ Card numbers and rarity for each combination. Empty cells are combinations this 
 - 64 cards (60 plus 4 full art), and this rarity split?
 - Any names, breeds or combinations to change?
 - Should full-art cards show the behavior they're named for (a popcorn jump, zoomies)? That needs new poses.
+- How many items should the set have, which ones and at what rarities?
+- How many different guinea pigs should open the pen's second and third areas?

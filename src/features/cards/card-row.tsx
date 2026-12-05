@@ -5,23 +5,23 @@ import { StyleSheet, View } from 'react-native';
 import { CARD_ASPECT } from './card-face';
 import type { CardDef } from './types';
 
-interface CardRowProps {
-  cards: readonly CardDef[];
+interface CardRowProps<C extends CardDef> {
+  cards: readonly C[];
   /** Cards per full row, so a short last row still lines up with the rest. */
   columns: number;
   cardW: number;
   gap: number;
   /** Skia drawing for one card, in its own coordinates. */
-  renderCard: (card: CardDef) => ReactNode;
+  renderCard: (card: C) => ReactNode;
   /** React Native content over one card (press target, badges), filling its box. */
-  renderOverlay: (card: CardDef) => ReactNode;
+  renderOverlay: (card: C) => ReactNode;
 }
 
 /**
  * One row of still cards for a grid. The whole row is a single Skia canvas,
  * so a 60-card grid is 20 canvases rather than 60.
  */
-export function CardRow({ cards, columns, cardW, gap, renderCard, renderOverlay }: CardRowProps) {
+export function CardRow<C extends CardDef>({ cards, columns, cardW, gap, renderCard, renderOverlay }: CardRowProps<C>) {
   const cardH = cardW * CARD_ASPECT;
   const left = (i: number) => i * (cardW + gap);
 

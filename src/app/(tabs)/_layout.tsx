@@ -1,5 +1,7 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 
+import { useHerdView } from '@/features/herd/herd-view';
+
 const COLORS = {
   bar: '#fdf3e7',
   indicator: '#f6dcc8',
@@ -8,8 +10,11 @@ const COLORS = {
 };
 
 export default function TabsLayout() {
+  // The herd's pen can go fullscreen, tab bar and all.
+  const hidden = useHerdView((s) => s.fullscreen);
   return (
     <NativeTabs
+      hidden={hidden}
       backgroundColor={COLORS.bar}
       indicatorColor={COLORS.indicator}
       iconColor={{ default: COLORS.idle, selected: COLORS.active }}

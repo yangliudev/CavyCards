@@ -8,9 +8,10 @@ import { CARD_ASPECT, useCardFonts, type CardFonts } from '@/features/cards/card
 import { CardRow, rowsOf } from '@/features/cards/card-row';
 import { CardThumbnail } from '@/features/cards/card-thumbnail';
 import { formatPercent, rarityPips } from '@/features/cards/format';
-import type { CardDef } from '@/features/cards/types';
-import { babyOdds, coveredBySpares } from '@/game/breeding';
-import { copiesOf, spareCopies, sparesOf, type Collection } from '@/game/collection';
+import type { PigCard } from '@/features/cards/types';
+import { babyOdds, coveredBySpares, pigSpares } from '@/game/breeding';
+import { pigIn, pigsOf } from '@/game/card-set';
+import { copiesOf, sparesOf, type Collection } from '@/game/collection';
 import { GAME_RULES } from '@/game/rules';
 import { useGameStore } from '@/game/store';
 
@@ -28,13 +29,13 @@ const FAINT = '#b0967f';
 const PINK = '#e2577a';
 const ACCENT = '#c0603f';
 
-function cardById(id: string): CardDef[] {
-  const card = GAME_RULES.set.cards.find((c) => c.id === id);
+function cardById(id: string): PigCard[] {
+  const card = pigIn(GAME_RULES.set, id);
   return card ? [card] : [];
 }
 
 /**
- * Pick two parents from the cards you have spare copies of, see the odds of
+ * Pick two parents from the guinea pigs you have spare copies of, see the odds of
  * each baby, and breed. The baby opens in its own screen.
  */
 export function BreedingScreen() {
@@ -49,7 +50,7 @@ export function BreedingScreen() {
   const parents = coveredBySpares(collection, picked).flatMap(cardById);
   const parentIds = parents.map((p) => p.id);
   const sparesLeft = (id: string) => sparesOf(collection, id) - parentIds.filter((p) => p === id).length;
-  const spareCards = GAME_RULES.set.cards
+  const spareCards = pigsOf(GAME_RULES.set)
     .filter((card) => sparesOf(collection, card.id) > 0)
     .sort((a, b) => a.number - b.number);
 
@@ -58,7 +59,7 @@ export function BreedingScreen() {
   const fonts = useCardFonts(cardW);
   const parentFonts = useCardFonts(parentW);
 
-  const choose = (card: CardDef) => {
+  const choose = (card: PigCard) => {
     if (sparesLeft(card.id) <= 0) {
       // Every spare of it is a parent already: tapping it again takes one back.
       const last = parentIds.lastIndexOf(card.id);
@@ -79,8 +80,8 @@ export function BreedingScreen() {
   };
 
   const hint =
-    spareCopies(collection) < 2
-      ? 'You need at least two spare copies to breed. Duplicates from packs land here.'
+    pigSpares(collection, GAME_RULES.set) < 2
+      ? 'You need at least two spare guinea pig copies to breed. Duplicates from packs land here.'
       : parents.length === 0
         ? 'Tap two of your spares below to choose the parents.'
         : 'Choose one more parent.';
@@ -114,7 +115,7 @@ export function BreedingScreen() {
           <View style={styles.header}>
             <Text style={styles.title}>Breeding</Text>
             <Text style={styles.lead}>
-              Pair two cards you have spares of. The baby takes after its parents&apos; hair and coat. Each parent
+              Pair two guinea pigs you have spares of. The baby takes after its parents&apos; hair and coat. Each parent
               uses up one spare copy, never your last.
             </Text>
 
@@ -158,7 +159,7 @@ function RowGap() {
 }
 
 interface SpareOverlayProps {
-  card: CardDef;
+  card: PigCard;
   cardW: number;
   /** Spare copies not already chosen as a parent. */
   left: number;
@@ -188,7 +189,7 @@ function SpareOverlay({ card, cardW, left, chosen, onPress }: SpareOverlayProps)
 }
 
 interface ParentSlotProps {
-  card: CardDef | undefined;
+  card: PigCard | undefined;
   width: number;
   fonts: CardFonts;
   onRemove: () => void;
@@ -222,8 +223,8 @@ function ParentSlot({ card, width, fonts, onRemove }: ParentSlotProps) {
 }
 
 interface BabyPanelProps {
-  a: CardDef;
-  b: CardDef;
+  a: PigCard;
+  b: PigCard;
   collection: Collection;
   onBreed: () => void;
 }
@@ -233,7 +234,7 @@ function BabyPanel({ a, b, collection, onBreed }: BabyPanelProps) {
   const odds = babyOdds(GAME_RULES.set, GAME_RULES.breeding, a, b)
     .filter((o) => o.chance > 0)
     .sort((x, y) => y.chance - x.chance || x.card.number - y.card.number);
-  const found = (card: CardDef) => copiesOf(collection, card.id) > 0;
+  const found = (card: PigCard) => copiesOf(collection, card.id) > 0;
   const newChance = odds.filter((o) => !found(o.card)).reduce((sum, o) => sum + o.chance, 0);
   const others = odds.slice(LISTED_BABIES).reduce((sum, o) => sum + o.chance, 0);
 

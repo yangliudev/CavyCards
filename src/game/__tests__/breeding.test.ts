@@ -1,5 +1,5 @@
-import { babyOdds, babyRarityOdds, canBreed, coveredBySpares, drawBaby } from '../breeding';
-import { RARITIES, type CardSet } from '../card-set';
+import { babyOdds, babyRarityOdds, canBreed, coveredBySpares, drawBaby, pigSpares } from '../breeding';
+import { pigIn, pigsOf, RARITIES, type CardSet } from '../card-set';
 import { copiesOf, type Collection } from '../collection';
 import { breed, newGame, type GameState } from '../game-state';
 import { seededRandom } from '../random';
@@ -7,8 +7,8 @@ import { BREEDING_RULES, GAME_RULES } from '../rules';
 
 const set = GAME_RULES.set;
 const card = (id: string) => {
-  const found = set.cards.find((c) => c.id === id);
-  if (!found) throw new Error(`no card ${id}`);
+  const found = pigIn(set, id);
+  if (!found) throw new Error(`no guinea pig ${id}`);
   return found;
 };
 // American · Dutch (rarity 1) and Abyssinian · Roan (rarity 2).
@@ -18,8 +18,8 @@ const chanceOf = (odds: ReturnType<typeof babyOdds>, id: string) => odds.find((o
 
 describe('babyOdds', () => {
   it('adds up to 1 for every pair', () => {
-    for (const a of set.cards) {
-      for (const b of set.cards) {
+    for (const a of pigsOf(set)) {
+      for (const b of pigsOf(set)) {
         const total = babyOdds(set, BREEDING_RULES, a, b).reduce((sum, o) => sum + o.chance, 0);
         expect(total).toBeCloseTo(1);
       }
@@ -34,6 +34,10 @@ describe('babyOdds', () => {
       const total = odds.filter((o) => o.card.rarity === r).reduce((sum, o) => sum + o.chance, 0);
       expect(total).toBeCloseTo(rarity[r]);
     }
+  });
+
+  it('only ever gives guinea pigs, never items', () => {
+    expect(babyOdds(set, BREEDING_RULES, oreo, pepper).every((o) => o.card.kind === 'pig')).toBe(true);
   });
 
   it('favors cards that take after the parents', () => {
@@ -92,6 +96,10 @@ describe('spares for breeding', () => {
     expect(canBreed({ oreo: 3 }, 'oreo', 'oreo')).toBe(true);
   });
 
+  it('counts only guinea pig spares as breedable', () => {
+    expect(pigSpares({ oreo: 3, pepper: 1, 'hay-pile': 4 }, set)).toBe(2);
+  });
+
   it('keeps as many chosen parents as the spares cover', () => {
     expect(coveredBySpares({ oreo: 2, pepper: 1 }, ['oreo', 'pepper'])).toEqual(['oreo']);
     expect(coveredBySpares({ oreo: 2 }, ['oreo', 'oreo'])).toEqual(['oreo']);
@@ -135,8 +143,9 @@ describe('breed', () => {
     }
   });
 
-  it("refuses cards that aren't in the set", () => {
+  it("refuses cards that aren't in the set, and items", () => {
     expect(breed(withCollection({ ghost: 5, oreo: 5 }), GAME_RULES, ['ghost', 'oreo'], 0, seededRandom(4))).toBeNull();
+    expect(breed(withCollection({ 'hay-pile': 5, oreo: 5 }), GAME_RULES, ['hay-pile', 'oreo'], 0, seededRandom(4))).toBeNull();
   });
 
   it('marks a baby the player never had as new', () => {

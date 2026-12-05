@@ -7,12 +7,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CARD_ASPECT, useCardFonts } from '@/features/cards/card-face';
 import { CardRow, rowsOf } from '@/features/cards/card-row';
 import { CardThumbnail } from '@/features/cards/card-thumbnail';
-import type { CardDef } from '@/features/cards/types';
+import type { PigCard } from '@/features/cards/types';
 import { feel } from '@/features/feel/haptics';
 import { Countdown, nextMidnight } from '@/features/time/countdown';
 import { useNow } from '@/features/time/use-now';
 import { copiesOf } from '@/game/collection';
-import { friendshipLevel } from '@/game/herd';
+import { pigIn, pigsOf } from '@/game/card-set';
+import { isHappy } from '@/game/herd';
 import { GAME_RULES } from '@/game/rules';
 import { fitsClass, showClass, showOfDay, type ShowResult } from '@/game/show';
 import { useGameStore } from '@/game/store';
@@ -32,7 +33,7 @@ const STEP_MS = 520;
 const PLACES = ['1st place', '2nd place', '3rd place', 'Highly commended'];
 const ROSETTES = ['🥇', '🥈', '🥉', '🎀'];
 
-const cardById = (id: string) => GAME_RULES.set.cards.find((c) => c.id === id);
+const cardById = (id: string) => pigIn(GAME_RULES.set, id);
 
 /**
  * The Cavy Show tab: today's class, a pick of the player's cards to enter
@@ -57,12 +58,12 @@ export function ShowScreen() {
   const cardW = Math.min(96, (width - PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
   const fonts = useCardFonts(cardW);
 
-  const owned = GAME_RULES.set.cards
+  const owned = pigsOf(GAME_RULES.set)
     .filter((card) => copiesOf(collection, card.id) > 0)
     .sort((a, b) => Number(cls ? fitsClass(b, cls) : 0) - Number(cls ? fitsClass(a, cls) : 0) || a.number - b.number);
-  const levelOf = (cardId: string) => {
+  const happyIn = (cardId: string) => {
     const pig = herd.find((p) => p.cardId === cardId);
-    return pig ? friendshipLevel(pig.friendship, GAME_RULES.herd.friendship) : null;
+    return pig ? isHappy(pig, now) : false;
   };
   const totals = Object.values(rosettes).reduce<number[]>((sum, won) => sum.map((n, i) => n + won[i]), [0, 0, 0]);
   const chosenCard = chosen ? cardById(chosen) : undefined;
@@ -86,8 +87,8 @@ export function ShowScreen() {
         <Text style={styles.className}>{cls.title}</Text>
         <Text style={styles.classBlurb}>{cls.blurb}</Text>
         <Text style={styles.classRules}>
-          The judge scores how well your guinea pig fits the class, its rarity, how close it is to you (friendship, if
-          it lives in your herd) and a little luck.
+          The judge scores how well your guinea pig fits the class, its rarity, whether it&apos;s happy (if it lives in
+          your herd) and a little luck.
         </Text>
         <Text style={styles.next}>
           Next show in <Countdown to={nextMidnight(now)} />
@@ -140,7 +141,7 @@ export function ShowScreen() {
                 card={card}
                 cardW={cardW}
                 inClass={fitsClass(card, cls)}
-                level={levelOf(card.id)}
+                happy={happyIn(card.id)}
                 chosen={chosen === card.id}
                 onPress={() => {
                   feel('tick');
@@ -167,29 +168,29 @@ function RowGap() {
 }
 
 interface EntryOverlayProps {
-  card: CardDef;
+  card: PigCard;
   cardW: number;
   inClass: boolean;
-  /** Friendship level if it lives in the herd, else null. */
-  level: number | null;
+  /** It lives in the herd and is happy right now. */
+  happy: boolean;
   chosen: boolean;
   onPress: () => void;
 }
 
-function EntryOverlay({ card, cardW, inClass, level, chosen, onPress }: EntryOverlayProps) {
+function EntryOverlay({ card, cardW, inClass, happy, chosen, onPress }: EntryOverlayProps) {
   return (
     <Pressable
       onPress={onPress}
       style={[StyleSheet.absoluteFill, { borderRadius: cardW * 0.06 }, chosen && styles.chosen]}
       accessibilityRole="button"
       accessibilityState={{ selected: chosen }}
-      accessibilityLabel={`${card.name}${inClass ? ', in class' : ''}${level !== null ? `, friendship ${level}` : ''}`}>
+      accessibilityLabel={`${card.name}${inClass ? ', in class' : ''}${happy ? ', happy in your herd' : ''}`}>
       {inClass && (
         <View style={styles.inClass}>
           <Text style={styles.inClassText}>In class</Text>
         </View>
       )}
-      {level !== null && level > 0 && <Text style={styles.friendship}>{HEART.repeat(level)}</Text>}
+      {happy && <Text style={styles.friendship}>{HEART}</Text>}
     </Pressable>
   );
 }
@@ -202,7 +203,7 @@ function Results({ result, animate }: { result: ShowResult; animate: boolean }) 
   const lines: [string, number][] = [
     [score.inClass ? 'In class' : 'Out of class', score.classPoints],
     ['Rarity', score.rarityPoints],
-    ['Friendship', score.friendshipPoints],
+    ['Happy in the herd', score.carePoints],
     ['On the day', score.luckPoints],
   ];
   const rivalsAt = (i: number) => (i + 1) * STEP_MS;

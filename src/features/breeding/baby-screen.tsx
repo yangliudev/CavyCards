@@ -11,8 +11,11 @@ import { copiesOf } from '@/game/collection';
 import { GAME_RULES } from '@/game/rules';
 import { useGameStore } from '@/game/store';
 
-/** The baby from a breeding: the card turns over, then its details fade in. */
-export function BabyScreen({ cardId, isNew }: { cardId: string; isNew: boolean }) {
+/**
+ * A new card from breeding or evolving: the card turns over, then its details
+ * fade in. `kicker` is the line above it.
+ */
+export function BabyScreen({ cardId, isNew, kicker = 'It’s a baby!' }: { cardId: string; isNew: boolean; kicker?: string }) {
   const insets = useSafeAreaInsets();
   const card = GAME_RULES.set.cards.find((c) => c.id === cardId);
   const copies = useGameStore((s) => copiesOf(s.collection, cardId));
@@ -30,7 +33,7 @@ export function BabyScreen({ cardId, isNew }: { cardId: string; isNew: boolean }
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 20 }]}>
       <CloseButton />
-      <Text style={styles.kicker}>It&apos;s a baby!</Text>
+      <Text style={styles.kicker}>{kicker}</Text>
 
       {card && copies > 0 ? (
         <>

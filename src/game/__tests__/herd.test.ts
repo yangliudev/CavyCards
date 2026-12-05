@@ -1,158 +1,315 @@
 import {
-  befriend,
+  accrue,
+  areaCount,
+  areaOf,
   catchZoomies,
-  friendshipLevel,
+  comfortMultiplier,
+  earningRate,
+  earningsCapacity,
+  emptyPen,
+  evolveInHerd,
+  fitPen,
+  freeCopies,
+  herdRoom,
   joinHerd,
   meetNeed,
   nextHerdChangeAt,
+  nextArea,
   nextNeedAt,
   NO_ZOOMIES,
+  openAreas,
+  openSpots,
+  penComfort,
+  pigsFound,
+  placeItem,
+  readyToEvolve,
   settleHerd,
   settleZoomies,
+  timeToEvolve,
   type HerdPig,
   type HerdRules,
 } from '../herd';
 import { seededRandom } from '../random';
+import { GAME_RULES } from '../rules';
 
+const HOUR = 3_600_000;
 const rules: HerdRules = {
-  size: 3,
+  // Two areas of 3 guinea pigs and 2 spots; the second opens at 2 guinea pigs found.
+  areas: { pigs: 3, spots: 2, openAt: [0, 2] },
   needIntervalMs: [100, 200],
   petsChance: 0.5,
-  reward: { food: 3, pets: 2 },
-  friendship: { perCare: 1, perZoomies: 2, levels: [3, 10], giftPerLevel: 5 },
-  zoomies: { everyMs: [1000, 2000], lastsMs: 50, reward: 4 },
+  happy: { perNeedMs: 1000, perZoomiesMs: 2000, maxMs: 3000, boost: 0.5 },
+  zoomies: { everyMs: [1000, 2000], lastsMs: 50 },
+  earning: {
+    perHour: { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 },
+    comfort: { 1: 1, 2: 2, 3: 4, 4: 7, 5: 10 },
+    perComfort: 0.1,
+    storeMs: 10 * HOUR,
+  },
+  growMs: { 1: 10 * HOUR, 2: 20 * HOUR },
 };
+const set = GAME_RULES.set;
+// From the placeholder set: guinea pigs of rarity 1, 2 and 3, and items of rarity 1 and 3.
+const COMMON = 'biscuit';
+const UNCOMMON = 'nutmeg';
+const GOLD = 'hazel';
+const HAY = 'hay-pile';
+const HOUSE = 'hidey-house';
+
 const rng = seededRandom(7);
-const pig = (cardId: string, need: HerdPig['need'], needAt = 0, friendship = 0): HerdPig => ({
+const pig = (cardId: string, need: HerdPig['need'] = null, extra: Partial<HerdPig> = {}): HerdPig => ({
   cardId,
   need,
-  needAt,
-  friendship,
+  needAt: 0,
+  happyUntil: 0,
+  grown: 0,
+  ...extra,
 });
 
 describe('joinHerd', () => {
-  it('adds newcomers in order, each wanting pets', () => {
-    expect(joinHerd([], ['a', 'b'], rules, 50)).toEqual([pig('a', 'pets', 50), pig('b', 'pets', 50)]);
+  it('adds newcomers in order, each wanting pets, not yet grown', () => {
+    expect(joinHerd([], ['a', 'b'], 3, 50)).toEqual([
+      pig('a', 'pets', { needAt: 50 }),
+      pig('b', 'pets', { needAt: 50 }),
+    ]);
   });
 
   it('skips guinea pigs already in the pen and stops when it is full', () => {
-    const herd = [pig('a', null)];
-    const next = joinHerd(herd, ['a', 'b', 'b', 'c', 'd'], rules, 0);
+    const next = joinHerd([pig('a')], ['a', 'b', 'b', 'c', 'd'], 3, 0);
     expect(next.map((p) => p.cardId)).toEqual(['a', 'b', 'c']);
-    expect(herd).toHaveLength(1);
+  });
+});
+
+describe('areas', () => {
+  it('opens the first area from the start and the rest as more guinea pigs are found', () => {
+    // Items don't count, nor do several copies of one guinea pig.
+    const one = { [COMMON]: 3, [HAY]: 5 };
+    expect(pigsFound(one, set)).toBe(1);
+    expect(openAreas({}, set, rules)).toBe(1);
+    expect(openAreas(one, set, rules)).toBe(1);
+    const two = { ...one, [UNCOMMON]: 1 };
+    expect(openAreas(two, set, rules)).toBe(2);
+    expect(openAreas({ ...two, [GOLD]: 1 }, set, rules)).toBe(areaCount(rules));
+  });
+
+  it('gives room and spots for each open area, and says what opens the next', () => {
+    const one = { [COMMON]: 1 };
+    const two = { [COMMON]: 1, [UNCOMMON]: 1 };
+    expect([herdRoom(one, set, rules), openSpots(one, set, rules)]).toEqual([3, 2]);
+    expect([herdRoom(two, set, rules), openSpots(two, set, rules)]).toEqual([6, 4]);
+    expect(nextArea(one, set, rules)).toEqual({ area: 1, needed: 2 });
+    expect(nextArea(two, set, rules)).toBeNull();
+  });
+
+  it('puts the first guinea pigs in the first area, and so on', () => {
+    expect([0, 1, 2, 3, 5, 6].map((i) => areaOf(i, rules))).toEqual([0, 0, 0, 1, 1, 2]);
   });
 });
 
 describe('settleHerd', () => {
-  it('gives a need to each content guinea pig whose time has come', () => {
-    const herd = [pig('a', null, 100), pig('b', null, 300), pig('c', 'carrot')];
-    const next = settleHerd(herd, rules, 100, rng);
-    expect(next[0].need).not.toBeNull();
-    expect(next[1]).toBe(herd[1]);
-    expect(next[2]).toBe(herd[2]);
+  it('gives a content guinea pig a need once its time comes', () => {
+    const herd = [pig('a', null, { needAt: 100 })];
+    expect(settleHerd(herd, rules, 99, rng)).toBe(herd);
+    const [a] = settleHerd(herd, rules, 100, rng);
+    expect(a.need).not.toBeNull();
   });
 
-  it('asks for pets or a veggie, both often', () => {
-    const needs = new Set<string>();
-    for (let seed = 0; seed < 60; seed++) needs.add(settleHerd([pig('a', null)], rules, 0, seededRandom(seed))[0].need ?? '');
-    expect([...needs].sort()).toEqual(['carrot', 'lettuce', 'pepper', 'pets']);
-  });
-
-  it('returns the same herd when nothing changed', () => {
-    const herd = [pig('a', null, 300)];
-    expect(settleHerd(herd, rules, 200, rng)).toBe(herd);
-  });
-
-  it('restarts a wait the clock going back left too far ahead', () => {
-    const [settled] = settleHerd([pig('a', null, 10_000)], rules, 1000, rng);
-    expect(settled.need).toBeNull();
-    expect(settled.needAt).toBeGreaterThanOrEqual(1100);
-    expect(settled.needAt).toBeLessThanOrEqual(1200);
+  it('restarts the wait when the clock went back', () => {
+    const [a] = settleHerd([pig('a', null, { needAt: 10_000 })], rules, 0, rng);
+    expect(a.need).toBeNull();
+    expect(a.needAt).toBeGreaterThanOrEqual(100);
+    expect(a.needAt).toBeLessThanOrEqual(200);
   });
 });
 
 describe('meetNeed', () => {
-  it('meets the need it wanted and schedules the next one', () => {
-    const herd = [pig('a', 'lettuce'), pig('b', null, 500)];
-    const met = meetNeed(herd, 'a', 'lettuce', rules, 1000, rng);
-    if (met?.kind !== 'met') throw new Error('expected the need met');
-    expect(met.need).toBe('lettuce');
-    expect(met.herd[0].need).toBeNull();
-    expect(met.herd[0].needAt).toBeGreaterThanOrEqual(1100);
-    expect(met.herd[0].needAt).toBeLessThanOrEqual(1200);
-    expect(met.herd[1]).toBe(herd[1]);
+  it('meets the need, schedules the next and makes it happy', () => {
+    const met = meetNeed([pig('a', 'carrot')], 'a', 'carrot', rules, 500, rng);
+    expect(met?.kind).toBe('met');
+    if (met?.kind !== 'met') return;
+    const [a] = met.herd;
+    expect(a.need).toBeNull();
+    expect(a.needAt).toBeGreaterThanOrEqual(600);
+    expect(a.happyUntil).toBe(1500);
   });
 
-  it('refuses the wrong veggie, or pets when hungry', () => {
-    const herd = [pig('a', 'carrot')];
-    expect(meetNeed(herd, 'a', 'pepper', rules, 0, rng)).toEqual({ kind: 'refused', wanted: 'carrot' });
-    expect(meetNeed(herd, 'a', 'pets', rules, 0, rng)).toEqual({ kind: 'refused', wanted: 'carrot' });
+  it('adds to happy time already there, up to the limit', () => {
+    const once = meetNeed([pig('a', 'pets', { happyUntil: 1200 })], 'a', 'pets', rules, 500, rng);
+    expect(once?.kind === 'met' && once.herd[0].happyUntil).toBe(2200);
+    const capped = meetNeed([pig('a', 'pets', { happyUntil: 3200 })], 'a', 'pets', rules, 500, rng);
+    expect(capped?.kind === 'met' && capped.herd[0].happyUntil).toBe(3500);
   });
 
-  it('returns null for a content guinea pig or one not in the pen', () => {
-    const herd = [pig('a', null, 500)];
-    expect(meetNeed(herd, 'a', 'pets', rules, 0, rng)).toBeNull();
-    expect(meetNeed(herd, 'nobody', 'pets', rules, 0, rng)).toBeNull();
-  });
-});
-
-describe('friendship', () => {
-  it('counts levels reached', () => {
-    expect([0, 2, 3, 9, 10, 99].map((p) => friendshipLevel(p, rules.friendship))).toEqual([0, 0, 1, 1, 2, 2]);
+  it('refuses the wrong thing and changes nothing', () => {
+    expect(meetNeed([pig('a', 'lettuce')], 'a', 'carrot', rules, 0, rng)).toEqual({ kind: 'refused', wanted: 'lettuce' });
   });
 
-  it('reports a level-up only when one happens', () => {
-    const herd = [pig('a', null, 0, 2), pig('b', null)];
-    const first = befriend(herd, 'a', 1, rules.friendship);
-    expect(first.levelUp).toBe(1);
-    expect(first.herd[0].friendship).toBe(3);
-    expect(first.herd[1]).toBe(herd[1]);
-    expect(befriend(first.herd, 'a', 1, rules.friendship).levelUp).toBeNull();
+  it('returns null for a content guinea pig or one not in the herd', () => {
+    expect(meetNeed([pig('a')], 'a', 'pets', rules, 0, rng)).toBeNull();
+    expect(meetNeed([pig('a', 'pets')], 'b', 'pets', rules, 0, rng)).toBeNull();
   });
 });
 
 describe('zoomies', () => {
-  const herd = [pig('a', null, 9999), pig('b', null, 9999)];
-
-  it('start when due, for a while, and schedule the next ones', () => {
-    const z = settleZoomies(NO_ZOOMIES, herd, rules, 0, rng);
-    expect(herd.map((p) => p.cardId)).toContain(z.current?.cardId);
-    expect(z.current?.until).toBe(50);
-    expect(z.nextAt).toBeGreaterThanOrEqual(1050);
-    expect(z.nextAt).toBeLessThanOrEqual(2050);
+  it('start when due and end when time is up', () => {
+    const herd = [pig('a')];
+    const started = settleZoomies(NO_ZOOMIES, herd, rules, 0, rng);
+    expect(started.current).toEqual({ cardId: 'a', until: 50 });
+    expect(settleZoomies(started, herd, rules, 51, rng).current).toBeNull();
   });
 
-  it('end when time is up, and need a herd to start', () => {
-    const zooming = { current: { cardId: 'a', until: 50 }, nextAt: 1500 };
-    expect(settleZoomies(zooming, herd, rules, 51, rng).current).toBeNull();
-    expect(settleZoomies(NO_ZOOMIES, [], rules, 0, rng)).toBe(NO_ZOOMIES);
-    expect(settleZoomies(zooming, herd, rules, 20, rng)).toBe(zooming);
+  it('make a caught guinea pig happy', () => {
+    const zoomies = { current: { cardId: 'a', until: 50 }, nextAt: 2000 };
+    const caught = catchZoomies(zoomies, [pig('a'), pig('b')], 'a', rules, 10);
+    expect(caught?.zoomies.current).toBeNull();
+    expect(caught?.herd[0].happyUntil).toBe(2010);
+    expect(caught?.herd[1].happyUntil).toBe(0);
   });
 
-  it('restart a wait the clock going back left too far ahead', () => {
-    const z = settleZoomies({ current: null, nextAt: 100_000 }, herd, rules, 0, rng);
-    expect(z.current).toBeNull();
-    expect(z.nextAt).toBeLessThanOrEqual(2000);
+  it('cannot be caught on the wrong guinea pig or too late', () => {
+    const zoomies = { current: { cardId: 'a', until: 50 }, nextAt: 2000 };
+    expect(catchZoomies(zoomies, [pig('a')], 'b', rules, 10)).toBeNull();
+    expect(catchZoomies(zoomies, [pig('a')], 'a', rules, 51)).toBeNull();
+  });
+});
+
+describe('the pen', () => {
+  it('starts with every spot empty', () => {
+    expect(emptyPen(rules)).toEqual([null, null, null, null]);
   });
 
-  it('can be caught only while they last', () => {
-    const zooming = { current: { cardId: 'a', until: 50 }, nextAt: 1500 };
-    expect(catchZoomies(zooming, 'a', 40)).toEqual({ current: null, nextAt: 1500 });
-    expect(catchZoomies(zooming, 'b', 40)).toBeNull();
-    expect(catchZoomies(zooming, 'a', 51)).toBeNull();
+  it('places owned items, one copy per spot', () => {
+    const collection = { [HAY]: 2, [HOUSE]: 1 };
+    let pen = placeItem(emptyPen(rules), 0, HAY, set, collection);
+    pen = pen && placeItem(pen, 1, HAY, set, collection);
+    expect(pen).toEqual([HAY, HAY, null, null]);
+    expect(pen && placeItem(pen, 2, HAY, set, collection)).toBeNull();
+    expect(pen && freeCopies(pen, collection, HAY)).toBe(0);
+    // Moving the copy in a spot to that same spot is fine.
+    expect(pen && freeCopies(pen, collection, HAY, 0)).toBe(1);
+  });
+
+  it('has spots for every area, and only those in open areas take items', () => {
+    const collection = { [HAY]: 1 };
+    expect(placeItem(emptyPen(rules), 1, HAY, set, collection, 2)).toEqual([null, HAY, null, null]);
+    expect(placeItem(emptyPen(rules), 2, HAY, set, collection, 2)).toBeNull();
+  });
+
+  it('gives an older, smaller pen spots for the new areas', () => {
+    expect(fitPen([HAY], rules)).toEqual([HAY, null, null, null]);
+    expect(fitPen([HAY, null, HOUSE, null, HAY], rules)).toEqual([HAY, null, HOUSE, null]);
+  });
+
+  it('refuses guinea pigs, unowned items and spots that do not exist', () => {
+    const collection = { [HAY]: 1, [COMMON]: 1 };
+    expect(placeItem(emptyPen(rules), 0, COMMON, set, collection)).toBeNull();
+    expect(placeItem(emptyPen(rules), 0, HOUSE, set, collection)).toBeNull();
+    expect(placeItem(emptyPen(rules), 4, HAY, set, collection)).toBeNull();
+  });
+
+  it('clears a spot with null', () => {
+    expect(placeItem([HAY, null, null, null], 0, null, set, {})).toEqual([null, null, null, null]);
+  });
+
+  it('adds up comfort by rarity and turns it into an earning boost', () => {
+    const pen = [HAY, HOUSE, HAY, null];
+    expect(penComfort(pen, set, rules)).toBe(6);
+    expect(comfortMultiplier(pen, set, rules)).toBeCloseTo(1.6);
+  });
+});
+
+describe('earning and growing', () => {
+  const bare = emptyPen(rules);
+
+  it('earns by rarity, more with comfort and happiness', () => {
+    const herd = [pig(COMMON), pig(UNCOMMON, null, { happyUntil: 100 })];
+    expect(earningRate(herd, bare, set, rules, 0)).toBe(1 + 2 * 1.5);
+    expect(earningRate(herd, bare, set, rules, 100)).toBe(3);
+    expect(earningRate(herd, [HAY, null, null, null], set, rules, 100)).toBeCloseTo(3.3);
+  });
+
+  it('holds up to storeMs of earnings, not counting happiness', () => {
+    expect(earningsCapacity([pig(COMMON), pig(UNCOMMON)], [HAY, null, null, null], set, rules)).toBeCloseTo(33);
+  });
+
+  it('accrues treats and growth for the time passed', () => {
+    const { herd, earnings } = accrue([pig(COMMON)], { waiting: 0, at: 0 }, bare, set, rules, 2 * HOUR);
+    expect(earnings).toEqual({ waiting: 2, at: 2 * HOUR });
+    expect(herd[0].grown).toBe(2 * HOUR);
+  });
+
+  it('counts happy time extra for both', () => {
+    const { herd, earnings } = accrue([pig(COMMON, null, { happyUntil: HOUR })], { waiting: 0, at: 0 }, bare, set, rules, 2 * HOUR);
+    expect(earnings.waiting).toBeCloseTo(2.5);
+    expect(herd[0].grown).toBe(2.5 * HOUR);
+  });
+
+  it('stops piling up at the capacity, but never takes treats away', () => {
+    const full = accrue([pig(COMMON)], { waiting: 0, at: 0 }, bare, set, rules, 50 * HOUR);
+    expect(full.earnings.waiting).toBe(10);
+    const over = accrue([pig(COMMON)], { waiting: 15, at: 0 }, bare, set, rules, HOUR);
+    expect(over.earnings.waiting).toBe(15);
+  });
+
+  it('works out the same in one step or several', () => {
+    const herd = [pig(COMMON, null, { happyUntil: 1.5 * HOUR }), pig(UNCOMMON)];
+    const pen = [HOUSE, null, null, null];
+    const once = accrue(herd, { waiting: 0, at: 0 }, pen, set, rules, 3 * HOUR);
+    const half = accrue(herd, { waiting: 0, at: 0 }, pen, set, rules, HOUR);
+    const twice = accrue(half.herd, half.earnings, pen, set, rules, 3 * HOUR);
+    expect(twice.earnings.waiting).toBeCloseTo(once.earnings.waiting);
+    expect(twice.herd[0].grown).toBeCloseTo(once.herd[0].grown);
+  });
+
+  it('earns nothing when the clock went back, and restarts from now', () => {
+    const herd = [pig(COMMON)];
+    const back = accrue(herd, { waiting: 3, at: 5 * HOUR }, bare, set, rules, HOUR);
+    expect(back.earnings).toEqual({ waiting: 3, at: HOUR });
+    expect(back.herd).toBe(herd);
+  });
+
+  it('grows only until ready, and not at all at a rarity that cannot evolve', () => {
+    const { herd } = accrue([pig(COMMON, null, { grown: 9 * HOUR }), pig(GOLD)], { waiting: 0, at: 0 }, bare, set, rules, 5 * HOUR);
+    expect(herd[0].grown).toBe(10 * HOUR);
+    expect(readyToEvolve(herd[0], set, rules)).toBe(true);
+    expect(herd[1].grown).toBe(0);
+    expect(readyToEvolve(herd[1], set, rules)).toBe(false);
+  });
+});
+
+describe('timeToEvolve', () => {
+  it('counts down faster while happy', () => {
+    expect(timeToEvolve(pig(COMMON, null, { grown: 4 * HOUR }), set, rules, 0)).toBe(6 * HOUR);
+    // 3 happy hours grow 4.5 hours' worth; the last 1.5 take 1.5.
+    expect(timeToEvolve(pig(COMMON, null, { grown: 4 * HOUR, happyUntil: 3 * HOUR }), set, rules, 0)).toBe(4.5 * HOUR);
+    expect(timeToEvolve(pig(COMMON, null, { grown: 10 * HOUR }), set, rules, 0)).toBe(0);
+    expect(timeToEvolve(pig(GOLD), set, rules, 0)).toBeNull();
+  });
+});
+
+describe('evolveInHerd', () => {
+  it('swaps the guinea pig for what it became, growth starting over', () => {
+    const herd = evolveInHerd([pig('a', 'pets', { grown: 5, happyUntil: 9 }), pig('b')], 'a', 'c');
+    expect(herd[0]).toEqual(pig('c', 'pets', { grown: 0, happyUntil: 9 }));
+  });
+
+  it('keeps the original if what it became already lives in the pen', () => {
+    const herd = evolveInHerd([pig('a', null, { grown: 5 }), pig('c')], 'a', 'c');
+    expect(herd.map((p) => p.cardId)).toEqual(['a', 'c']);
+    expect(herd[0].grown).toBe(0);
   });
 });
 
 describe('next times', () => {
-  it('finds the soonest wait among content guinea pigs', () => {
-    expect(nextNeedAt([pig('a', null, 500), pig('b', null, 300), pig('c', 'pets')])).toBe(300);
+  it('finds the soonest need', () => {
+    expect(nextNeedAt([pig('a', null, { needAt: 300 }), pig('b', null, { needAt: 200 }), pig('c', 'pets')])).toBe(200);
     expect(nextNeedAt([pig('a', 'pets')])).toBeNull();
   });
 
   it('includes zoomies starting or ending', () => {
-    const herd = [pig('a', null, 500)];
-    expect(nextHerdChangeAt(herd, { current: null, nextAt: 200 })).toBe(200);
-    expect(nextHerdChangeAt(herd, { current: { cardId: 'a', until: 80 }, nextAt: 900 })).toBe(80);
-    expect(nextHerdChangeAt([], { current: null, nextAt: 200 })).toBeNull();
+    const herd = [pig('a', null, { needAt: 300 })];
+    expect(nextHerdChangeAt(herd, { current: null, nextAt: 100 })).toBe(100);
+    expect(nextHerdChangeAt(herd, { current: { cardId: 'a', until: 50 }, nextAt: 100 })).toBe(50);
+    expect(nextHerdChangeAt([], NO_ZOOMIES)).toBeNull();
   });
 });

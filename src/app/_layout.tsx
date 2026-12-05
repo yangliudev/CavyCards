@@ -21,6 +21,9 @@ export default function RootLayout() {
         <Stack.Screen name="odds" options={{ presentation: 'modal' }} />
         <Stack.Screen name="goals" options={{ presentation: 'modal' }} />
         <Stack.Screen name="baby/[id]" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="evolved/[id]" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="choose-herd" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="decorate/[spot]" options={{ presentation: 'modal' }} />
       </Stack>
     </GestureHandlerRootView>
   );

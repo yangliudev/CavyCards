@@ -1,5 +1,4 @@
-import { Canvas } from '@shopify/react-native-skia';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -13,16 +12,13 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { PigArt } from '@/features/cards/pig-art';
-import type { CardDef } from '@/features/cards/types';
+import type { PigCard } from '@/features/cards/types';
 import { feel } from '@/features/feel/haptics';
 import type { Need } from '@/game/herd';
 
-import { floorTop } from './pen';
+import { ART_ASPECT, floorTop } from './pen';
 import { VEGGIE_ICON } from './veggie-tray';
 
-/** Pig drawings are 200 × 140. */
-const PIG_ASPECT = 0.7;
 const BUBBLE_SIZE = 38;
 /** Above every guinea pig, whose depth is its y in the pen. */
 const OVERLAY_Z = 10_000;
@@ -39,50 +35,91 @@ export interface PigReaction {
   hearts?: boolean;
 }
 
-export interface PigPosition {
+/**
+ * Where a guinea pig is and how it's moving, in pen coordinates. The pen's
+ * scene draws it from these on the UI thread; dropped veggies find it by them.
+ */
+export interface PigMotion {
   x: SharedValue<number>;
   y: SharedValue<number>;
+  /** 1 facing right, -1 facing left. */
+  facing: SharedValue<number>;
+  /** 1 while walking, for the waddle. */
+  walking: SharedValue<number>;
+  /** Swings 0 to 1 and back, all the time. */
+  waddle: SharedValue<number>;
+  /** 1 with the zoomies: a bigger waddle. */
+  zoom: SharedValue<number>;
+  /** Up off the ground, 0 to 1. */
+  hop: SharedValue<number>;
+  /** A head shake, -1 to 1. */
+  shake: SharedValue<number>;
 }
 
 interface PenPigProps {
-  card: CardDef;
+  card: PigCard;
   need: Need | null;
+  /** It's happy: it earns and grows faster. */
+  happy: boolean;
+  /** It has grown enough to evolve. */
+  ready: boolean;
   /** It has the zoomies: it dashes around until caught or time's up. */
   zooming: boolean;
   reaction: PigReaction | null;
   /** Its place in the herd, for a starting spot that doesn't overlap the others. */
   index: number;
-  penW: number;
+  /** The left edge of the area it lives in, in pen coordinates. */
+  areaX: number;
+  /** One area's size: the pen on screen. */
+  areaW: number;
   penH: number;
   pigW: number;
-  /** Shares where it is (or null when it leaves) so dropped veggies can find it. */
-  register: (cardId: string, position: PigPosition | null) => void;
+  /** Shares how it moves (or null when it leaves), for drawing it and for dropped veggies. */
+  register: (cardId: string, motion: PigMotion | null) => void;
   onTap: (cardId: string) => void;
   /** Stroked long enough to count as petting. */
   onPetted: (cardId: string) => void;
 }
 
 /**
- * One guinea pig in the pen. It wanders on its own and shows a bubble with
- * what it wants. Stroke it to pet it, drop a veggie on it to feed it, tap it
- * to say hello, and tap it fast when it has the zoomies. The drawing is
- * static; only the view moves, on the UI thread.
+ * One guinea pig in the pen. It wanders around the area it lives in and
+ * shows a bubble with what it wants, or a sparkle when it's ready to evolve.
+ * Stroke it to pet it, drop a veggie on it to feed it, tap it to see how
+ * it's doing, and tap it fast when it has the zoomies.
  *
- * Pigs nearer the front draw over those behind. Depth is set once per move,
- * from where the pig is heading, rather than every frame: an animated zIndex
- * would cost a layout commit per frame. Bubbles and reactions follow the pig
- * in a layer above the whole herd, so another pig never hides them.
+ * It isn't drawn here: the pen's scene draws every guinea pig in one canvas
+ * from the motion this shares. This is the invisible view that follows it
+ * for touch, and its bubbles and reactions, in a layer above the whole herd
+ * so another guinea pig never hides them. Pigs nearer the front take touches
+ * first; that depth is set once per move rather than every frame, since an
+ * animated zIndex would cost a layout commit per frame.
  */
-export function PenPig({ card, need, zooming, reaction, index, penW, penH, pigW, register, onTap, onPetted }: PenPigProps) {
-  const pigH = pigW * PIG_ASPECT;
+export function PenPig({
+  card,
+  need,
+  happy,
+  ready,
+  zooming,
+  reaction,
+  index,
+  areaX,
+  areaW,
+  penH,
+  pigW,
+  register,
+  onTap,
+  onPetted,
+}: PenPigProps) {
+  const pigH = pigW * ART_ASPECT;
+  const minX = areaX;
   const minY = floorTop(penH) - pigH * 0.35;
-  const maxX = penW - pigW;
+  const maxX = areaX + areaW - pigW;
   const maxY = penH - pigH - 4;
 
-  // Start spots on a 3 × 2 grid, so a full pen doesn't begin in a pile.
+  // Start spots on a 3 × 2 grid in its area, so a full area doesn't begin in a pile.
   const col = index % 3;
   const row = Math.floor(index / 3) % 2;
-  const startX = Math.max(0, Math.min(maxX, ((col + 0.5) / 3) * penW - pigW / 2));
+  const startX = Math.max(minX, Math.min(maxX, areaX + ((col + 0.5) / 3) * areaW - pigW / 2));
   const startY = Math.max(minY, Math.min(maxY, minY + ((row + 0.35) / 2) * (maxY - minY)));
   const x = useSharedValue(startX);
   const y = useSharedValue(startY);
@@ -105,9 +142,24 @@ export function PenPig({ card, need, zooming, reaction, index, penW, penH, pigW,
   const tickPx = pigW * 0.4;
 
   useEffect(() => {
-    register(card.id, { x, y });
+    register(card.id, { x, y, facing, walking, waddle, zoom, hop, shake });
     return () => register(card.id, null);
-  }, [card.id, register, x, y]);
+  }, [card.id, register, x, y, facing, walking, waddle, zoom, hop, shake]);
+
+  // When the pen changes size (going fullscreen and back), stay in the same
+  // place relative to the area and the floor. Moving to another area (after
+  // the herd changes) isn't handled here: it just walks over there.
+  const bounds = useRef({ areaX, areaW, penH });
+  useEffect(() => {
+    const before = bounds.current;
+    bounds.current = { areaX, areaW, penH };
+    if (before.areaW === areaW && before.penH === penH) return;
+    const fx = (x.get() - before.areaX) / Math.max(1, before.areaW);
+    const fy = y.get() / Math.max(1, before.penH);
+    walking.set(0);
+    x.set(Math.max(minX, Math.min(maxX, areaX + fx * areaW)));
+    y.set(Math.max(minY, Math.min(maxY, fy * penH)));
+  }, [areaX, areaW, penH, minX, maxX, minY, maxY, x, y, walking]);
 
   useEffect(() => {
     waddle.set(withRepeat(withTiming(1, { duration: 170 }), -1, true));
@@ -130,7 +182,7 @@ export function PenPig({ card, need, zooming, reaction, index, penW, penH, pigW,
         }),
       );
     };
-    const somewhere = () => ({ tx: Math.random() * maxX, ty: minY + Math.random() * (maxY - minY) });
+    const somewhere = () => ({ tx: minX + Math.random() * (maxX - minX), ty: minY + Math.random() * (maxY - minY) });
     if (zooming) {
       const dash = () => {
         const { tx, ty } = somewhere();
@@ -154,7 +206,7 @@ export function PenPig({ card, need, zooming, reaction, index, penW, penH, pigW,
       timer = setTimeout(wander, 800 + Math.random() * 3000);
     }
     return () => clearTimeout(timer);
-  }, [zooming, maxX, maxY, minY, pigW, x, y, facing, walking, held, zoom]);
+  }, [zooming, minX, maxX, maxY, minY, pigW, x, y, facing, walking, held, zoom]);
 
   // Play each new reaction once.
   useEffect(() => {
@@ -217,13 +269,11 @@ export function PenPig({ card, need, zooming, reaction, index, penW, penH, pigW,
   const overlayStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }, { translateY: y.get() - hop.get() * pigH * 0.45 }],
   }));
-  const artStyle = useAnimatedStyle(() => ({
-    transform: [
-      { scaleX: facing.get() },
-      { rotate: `${walking.get() * (waddle.get() - 0.5) * (7 + zoom.get() * 9)}deg` },
-    ],
+  // A puff of dust behind it with the zoomies, on whichever side is behind.
+  const puffStyle = useAnimatedStyle(() => ({
+    opacity: zoom.get() * (0.6 + waddle.get() * 0.4),
+    transform: [{ translateX: facing.get() > 0 ? -22 : pigW - 2 }, { scaleX: facing.get() }],
   }));
-  const puffStyle = useAnimatedStyle(() => ({ opacity: zoom.get() * (0.6 + waddle.get() * 0.4) }));
   const bubbleStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -bubbleBob.get() * 4 }] }));
   const floatStyle = useAnimatedStyle(() => ({
     opacity: 1 - float.get() * float.get(),
@@ -234,7 +284,11 @@ export function PenPig({ card, need, zooming, reaction, index, penW, penH, pigW,
     return { opacity: p > 0.02 ? 1 : 0, width: `${p * 100}%` };
   });
 
-  const label = zooming ? 'has the zoomies, tap to catch' : need === null ? 'content' : need === 'pets' ? 'wants pets' : `wants a ${need}`;
+  const label = [
+    zooming ? 'has the zoomies, tap to catch' : need === null ? 'content' : need === 'pets' ? 'wants pets' : `wants a ${need}`,
+    ...(happy ? ['happy'] : []),
+    ...(ready ? ['ready to evolve'] : []),
+  ].join(', ');
   return (
     <>
       <Animated.View style={[styles.pig, { width: pigW, height: pigH, zIndex: depth }, bodyStyle]}>
@@ -243,18 +297,13 @@ export function PenPig({ card, need, zooming, reaction, index, penW, penH, pigW,
             style={StyleSheet.absoluteFill}
             accessible
             accessibilityRole="button"
-            accessibilityLabel={`${card.name}, ${label}`}>
-            <Animated.View style={[StyleSheet.absoluteFill, artStyle]}>
-              <Animated.Text style={[styles.puff, { top: pigH * 0.35 }, puffStyle]}>💨</Animated.Text>
-              <Canvas style={{ width: pigW, height: pigH }}>
-                <PigArt look={card.look} x={0} y={0} width={pigW} />
-              </Canvas>
-            </Animated.View>
-          </Animated.View>
+            accessibilityLabel={`${card.name}, ${label}`}
+          />
         </GestureDetector>
       </Animated.View>
 
       <Animated.View pointerEvents="none" style={[styles.pig, { width: pigW, height: pigH, zIndex: OVERLAY_Z }, overlayStyle]}>
+        <Animated.Text style={[styles.puff, { top: pigH * 0.35 }, puffStyle]}>💨</Animated.Text>
         <View style={[styles.meterTrack, { top: -10, left: pigW * 0.2, width: pigW * 0.6 }]}>
           <Animated.View style={[styles.meterFill, meterStyle]} />
         </View>
@@ -267,7 +316,14 @@ export function PenPig({ card, need, zooming, reaction, index, penW, penH, pigW,
           <Animated.View style={[styles.bubble, { left: pigW / 2 - BUBBLE_SIZE / 2, top: -BUBBLE_SIZE + 4 }, bubbleStyle]}>
             <Text style={[styles.bubbleIcon, need === 'pets' && styles.heart]}>{NEED_ICON[need]}</Text>
           </Animated.View>
+        ) : ready && !reaction ? (
+          <Animated.View
+            style={[styles.bubble, styles.readyBubble, { left: pigW / 2 - BUBBLE_SIZE / 2, top: -BUBBLE_SIZE + 4 }, bubbleStyle]}>
+            <Text style={styles.bubbleIcon}>✨</Text>
+          </Animated.View>
         ) : null}
+
+        {happy && !reaction && <Text style={[styles.happy, { left: pigW - 10 }]}>{HEART}</Text>}
 
         {reaction && (
           <Animated.View key={reaction.key} style={[styles.reaction, { width: pigW + 90, left: -45 }, floatStyle]}>
@@ -284,7 +340,7 @@ export function PenPig({ card, need, zooming, reaction, index, penW, penH, pigW,
 
 const styles = StyleSheet.create({
   pig: { position: 'absolute', left: 0, top: 0 },
-  puff: { position: 'absolute', left: -22, fontSize: 20 },
+  puff: { position: 'absolute', left: 0, fontSize: 20 },
   bubble: {
     position: 'absolute',
     width: BUBBLE_SIZE,
@@ -297,6 +353,8 @@ const styles = StyleSheet.create({
     borderColor: '#efd9c2',
   },
   bubbleIcon: { fontSize: 20 },
+  readyBubble: { borderColor: '#f2c94c', backgroundColor: '#fff8dc' },
+  happy: { position: 'absolute', top: -2, color: '#e2577a', fontSize: 15, fontWeight: '800' },
   heart: { color: '#e2577a', fontSize: 22, fontWeight: '700' },
   meterTrack: { position: 'absolute', height: 6, borderRadius: 3, overflow: 'hidden' },
   meterFill: { height: '100%', borderRadius: 3, backgroundColor: '#e2577a' },

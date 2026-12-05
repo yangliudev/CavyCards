@@ -1,15 +1,16 @@
 import { DashPathEffect, Group, Path, RoundedRect, Text } from '@shopify/react-native-skia';
 
 import { cardGeometry, formatCardNumber, type CardFonts } from '@/features/cards/card-face';
+import { ITEM_SILHOUETTE } from '@/features/cards/item-art';
 import { PIG_BODY, PIG_DESIGN_WIDTH, PIG_EAR } from '@/features/cards/pig-art';
 import type { CardDef } from '@/features/cards/types';
 
 const SLOT = { fill: '#f4e7d9', line: '#dcc5ae', pig: '#e8d5c1', text: '#b0967f' } as const;
 
 /**
- * A card the player hasn't found yet: a dashed outline, a plain pig
+ * A card the player hasn't found yet: a dashed outline, a plain pig (or item)
  * silhouette and the card's number. The silhouette is the same for every
- * card, so it gives nothing away.
+ * guinea pig, and for every item, so it gives nothing away.
  */
 export function EmptySlot({ card, width, fonts }: { card: CardDef; width: number; fonts: CardFonts }) {
   const g = cardGeometry(width);
@@ -37,8 +38,14 @@ export function EmptySlot({ card, width, fonts }: { card: CardDef; width: number
           { translateY: g.height * 0.42 - pigW * 0.35 },
           { scale: pigW / PIG_DESIGN_WIDTH },
         ]}>
-        <Path path={PIG_BODY} color={SLOT.pig} />
-        <Path path={PIG_EAR} color={SLOT.pig} />
+        {card.kind === 'pig' ? (
+          <>
+            <Path path={PIG_BODY} color={SLOT.pig} />
+            <Path path={PIG_EAR} color={SLOT.pig} />
+          </>
+        ) : (
+          <Path path={ITEM_SILHOUETTE} color={SLOT.pig} />
+        )}
       </Group>
       <Text x={(g.width - labelW) / 2} y={g.height * 0.82} text={label} font={fonts.name} color={SLOT.text} />
     </Group>

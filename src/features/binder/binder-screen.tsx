@@ -7,7 +7,8 @@ import { useCardFonts, type CardFonts } from '@/features/cards/card-face';
 import { CardRow, rowsOf } from '@/features/cards/card-row';
 import { CardThumbnail } from '@/features/cards/card-thumbnail';
 import type { CardDef } from '@/features/cards/types';
-import { copiesOf, progressInSet, spareCopies, type Collection } from '@/game/collection';
+import { pigSpares } from '@/game/breeding';
+import { copiesOf, progressInSet, type Collection } from '@/game/collection';
 import { GAME_RULES } from '@/game/rules';
 import { useGameStore } from '@/game/store';
 
@@ -30,7 +31,7 @@ export function BinderScreen() {
   const collection = useGameStore((s) => s.collection);
   const set = GAME_RULES.set;
   const { owned, total } = progressInSet(collection, set);
-  const spares = spareCopies(collection);
+  const spares = pigSpares(collection, set);
 
   const cardW = Math.min(MAX_CARD_WIDTH, (width - PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
   const fonts = useCardFonts(cardW);
@@ -53,7 +54,7 @@ export function BinderScreen() {
             </View>
             <Text style={styles.count}>
               {owned} of {total} collected
-              {spares > 0 ? ` · ${spares} spare ${spares === 1 ? 'copy' : 'copies'}` : ''}
+              {spares > 0 ? ` · ${spares} spare guinea ${spares === 1 ? 'pig' : 'pigs'} to breed` : ''}
             </Text>
             {owned === 0 && <Text style={styles.empty}>Open packs to start your collection.</Text>}
           </View>

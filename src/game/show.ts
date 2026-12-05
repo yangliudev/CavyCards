@@ -1,13 +1,13 @@
-import type { Breed, CardDef, CoatPattern } from '@/features/cards/types';
+import type { Breed, CoatPattern, PigCard } from '@/features/cards/types';
 
-import type { CardSet } from './card-set';
+import { pigsOf, type CardSet } from './card-set';
 import { pickOne, seededRandom, type Rng } from './random';
 
 /*
- * The Cavy Show: once a day the player enters one of their cards in the day's
- * class. A judge scores it on how well it fits the class, its rarity, how
- * close it is to the player (friendship, if it lives in the herd) and a bit
- * of luck, against three rival exhibitors, and writes a remark card.
+ * The Cavy Show: once a day the player enters one of their guinea pigs in the
+ * day's class. A judge scores it on how well it fits the class, its rarity,
+ * whether it's happy (if it lives in the herd) and a bit of luck, against
+ * three rival exhibitors, and writes a remark card. Items can't be entered.
  *
  * The class and the rivals come from the date alone, so they're the same all
  * day (and would be the same for every player).
@@ -53,8 +53,8 @@ export interface ShowRules {
   outOfClass: number;
   /** Points per rarity pip. */
   perPip: number;
-  /** Points per friendship level, for a guinea pig in the herd. */
-  perFriendshipLevel: number;
+  /** Points for a guinea pig that's happy in the herd. */
+  happyBonus: number;
   /** Luck adds up to this many points. */
   luck: number;
   /** Treats by place: first, second, third, then everyone else. */
@@ -76,7 +76,8 @@ export interface Score {
   inClass: boolean;
   classPoints: number;
   rarityPoints: number;
-  friendshipPoints: number;
+  /** For being happy in the herd. */
+  carePoints: number;
   luckPoints: number;
   total: number;
 }
@@ -103,13 +104,14 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
-export function fitsClass(card: CardDef, cls: ShowClass): boolean {
+export function fitsClass(card: PigCard, cls: ShowClass): boolean {
   return (cls.breeds?.includes(card.look.breed) ?? false) || (cls.patterns?.includes(card.look.pattern) ?? false);
 }
 
-/** Classes that at least one card in the set fits. */
+/** Classes that at least one guinea pig in the set fits. */
 export function classesFor(set: CardSet): ShowClass[] {
-  return SHOW_CLASSES.filter((cls) => set.cards.some((card) => fitsClass(card, cls)));
+  const pigs = pigsOf(set);
+  return SHOW_CLASSES.filter((cls) => pigs.some((card) => fitsClass(card, cls)));
 }
 
 export function showClass(id: string): ShowClass | undefined {
@@ -120,31 +122,33 @@ export function showClass(id: string): ShowClass | undefined {
 export function showOfDay(day: string, set: CardSet, rules: ShowRules): ShowDay {
   const rng = seededRandom(hash(day));
   const cls = pickOne(classesFor(set), rng);
-  const fitting = set.cards.filter((card) => fitsClass(card, cls));
+  const pigs = pigsOf(set);
+  const fitting = pigs.filter((card) => fitsClass(card, cls));
   const names = [...EXHIBITORS];
   const rivals: Rival[] = [];
   for (let i = 0; i < rules.rivals; i++) {
     const [exhibitor] = names.splice(Math.floor(rng() * names.length), 1);
-    const card = rng() < 0.75 ? pickOne(fitting, rng) : pickOne(set.cards, rng);
+    const card = rng() < 0.75 ? pickOne(fitting, rng) : pickOne(pigs, rng);
     const [lo, hi] = rules.rivalScore;
     rivals.push({ exhibitor, cardId: card.id, score: Math.round(lo + (hi - lo) * rng()) });
   }
   return { classId: cls.id, rivals };
 }
 
-export function judge(card: CardDef, friendshipLevel: number, cls: ShowClass, rules: ShowRules, rng: Rng): Score {
+/** Scores an entry. `happy`: it lives in the herd and is happy right now. */
+export function judge(card: PigCard, happy: boolean, cls: ShowClass, rules: ShowRules, rng: Rng): Score {
   const inClass = fitsClass(card, cls);
   const classPoints = inClass ? rules.inClass : rules.outOfClass;
   const rarityPoints = card.rarity * rules.perPip;
-  const friendshipPoints = friendshipLevel * rules.perFriendshipLevel;
+  const carePoints = happy ? rules.happyBonus : 0;
   const luckPoints = Math.round(rng() * rules.luck);
   return {
     inClass,
     classPoints,
     rarityPoints,
-    friendshipPoints,
+    carePoints,
     luckPoints,
-    total: classPoints + rarityPoints + friendshipPoints + luckPoints,
+    total: classPoints + rarityPoints + carePoints + luckPoints,
   };
 }
 
@@ -186,7 +190,7 @@ const CLOSERS = [
 ];
 
 /** The judge's remark card: the coat, the temperament, and something that happened on the day. */
-export function remarkFor(card: CardDef, score: Score, cls: ShowClass, rng: Rng): string {
+export function remarkFor(card: PigCard, score: Score, cls: ShowClass, rng: Rng): string {
   const coat =
     score.inClass && cls.patterns?.includes(card.look.pattern)
       ? PATTERN_REMARKS[card.look.pattern]
@@ -194,7 +198,7 @@ export function remarkFor(card: CardDef, score: Score, cls: ShowClass, rng: Rng)
         ? BREED_REMARKS[card.look.breed]
         : `Not quite a ${cls.title.toLowerCase().replace(/ class$/, '')} entry, but a charmer all the same.`;
   const temperament =
-    score.friendshipPoints > 0
+    score.carePoints > 0
       ? 'Calm and happy on the table: clearly well loved.'
       : card.rarity >= 4
         ? 'That shimmer caught the judge’s eye.'

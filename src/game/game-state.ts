@@ -1,28 +1,39 @@
-import type { CardDef, Rarity } from '@/features/cards/types';
+import { isPig, type CardDef, type PigCard, type Rarity } from '@/features/cards/types';
 
-import { canBreed, drawBaby } from './breeding';
-import { addCards, copiesOf, newCardIds, progressInSet, removeCopies, spareCopies, type Collection } from './collection';
+import { canBreed, drawBaby, pigSpares } from './breeding';
+import { pigIn, pigsOf } from './card-set';
+import { addCards, copiesOf, newCardIds, progressInSet, removeCopies, type Collection } from './collection';
 import { drawPack, NO_PACKS_YET, type PacksSince } from './draw-pack';
+import { drawEvolution } from './evolve';
 import { claimBonus, claimGoal, NO_GOALS, recordGoal, rollGoals, type DailyGoals, type GoalKind } from './goals';
 import {
-  befriend,
+  accrue,
   catchZoomies as catchZoomiesIn,
-  friendshipLevel,
+  emptyPen,
+  evolveInHerd,
+  fitPen,
+  herdRoom,
+  isHappy,
   isVeggie,
   joinHerd,
   meetNeed,
   NO_ZOOMIES,
+  openSpots,
+  placeItem,
+  readyToEvolve,
   settleHerd,
   settleZoomies,
+  type Earnings,
   type HerdPig,
   type Need,
+  type Pen,
   type ZoomiesState,
 } from './herd';
 import { fullTimer, takePack, type PackTimer } from './pack-timer';
 import type { Rng } from './random';
 import type { GameRules } from './rules';
 import { judge, placeAmong, prizeFor, remarkFor, showClass, showOfDay, type ShowResult } from './show';
-import { dayKey, earn, NONE_TODAY, type TreatsToday } from './treats';
+import { dayKey } from './treats';
 
 /** Everything saved on the device. Plain JSON, so it can be persisted as is. */
 export interface GameState {
@@ -33,10 +44,12 @@ export interface GameState {
   packsOpened: number;
   /** Treats to spend on extra packs. */
   treats: number;
-  /** What the herd has earned today, for the daily cap. */
-  treatsToday: TreatsToday;
   /** The guinea pigs in the pen, in the order they joined. */
   herd: readonly HerdPig[];
+  /** Items in the pen's decoration spots. */
+  pen: Pen;
+  /** What the herd has earned and the player hasn't collected yet. */
+  earnings: Earnings;
   zoomies: ZoomiesState;
   goals: DailyGoals;
   /** The most recent show the player entered, or null before the first. */
@@ -65,8 +78,9 @@ export function newGame(rules: GameRules, now: number): GameState {
     packsSince: NO_PACKS_YET,
     packsOpened: 0,
     treats: rules.treats.starting,
-    treatsToday: NONE_TODAY,
     herd: [],
+    pen: emptyPen(rules.herd),
+    earnings: { waiting: 0, at: now },
     zoomies: NO_ZOOMIES,
     goals: NO_GOALS,
     lastShow: null,
@@ -81,11 +95,12 @@ function canDo(state: GameState, rules: GameRules): (kind: GoalKind) => boolean 
       case 'feed':
       case 'pet':
       case 'zoomies':
+      case 'collect':
         return state.herd.length > 0;
       case 'breed':
-        return spareCopies(state.collection) >= 2;
+        return pigSpares(state.collection, rules.set) >= 2;
       case 'show':
-        return Object.keys(state.collection).length > 0;
+        return pigsOf(rules.set).some((card) => copiesOf(state.collection, card.id) > 0);
       case 'newCard': {
         const { owned, total } = progressInSet(state.collection, rules.set);
         return owned < total;
@@ -109,6 +124,18 @@ function progress(
   return goals;
 }
 
+/** The herd's earnings and growth brought up to now. Do this before changing the herd or the pen. */
+export function accrued(state: GameState, rules: GameRules, now: number): GameState {
+  const next = accrue(state.herd, state.earnings, state.pen, rules.set, rules.herd, now);
+  if (next.herd === state.herd && next.earnings === state.earnings) return state;
+  return { ...state, herd: next.herd, earnings: next.earnings };
+}
+
+/** Ids of the guinea pigs among some cards, each once. */
+function pigIds(cardIds: readonly string[], rules: GameRules): string[] {
+  return cardIds.filter((id) => pigIn(rules.set, id) !== undefined);
+}
+
 /**
  * Opens a pack: a free one from the timer if one is ready, otherwise one
  * bought with treats. New guinea pigs join the herd while there's room.
@@ -124,16 +151,19 @@ export function openPack(
   const paidWith = freeTimer ? 'free' : 'treats';
   if (!freeTimer && state.treats < rules.treats.packPrice) return null;
 
-  const draw = drawPack(rules.set, rules.pack, state.packsSince, rng);
-  const fresh = newCardIds(state.collection, draw.cards);
+  const before = accrued(state, rules, now);
+  const draw = drawPack(rules.set, rules.pack, before.packsSince, rng);
+  const fresh = newCardIds(before.collection, draw.cards);
+  const collection = addCards(before.collection, draw.cards);
   const opened: GameState = {
-    ...state,
-    collection: addCards(state.collection, draw.cards),
-    packTimer: freeTimer ?? state.packTimer,
+    ...before,
+    collection,
+    packTimer: freeTimer ?? before.packTimer,
     packsSince: draw.packsSince,
-    packsOpened: state.packsOpened + 1,
-    treats: freeTimer ? state.treats : state.treats - rules.treats.packPrice,
-    herd: joinHerd(state.herd, fresh, rules.herd, now),
+    packsOpened: before.packsOpened + 1,
+    treats: freeTimer ? before.treats : before.treats - rules.treats.packPrice,
+    // Finding new guinea pigs can open another area, with room for them.
+    herd: joinHerd(before.herd, pigIds(fresh, rules), herdRoom(collection, rules.set, rules.herd), now),
   };
   return {
     state: {
@@ -153,16 +183,20 @@ export function openPack(
   };
 }
 
-export interface Baby {
-  card: CardDef;
+/** A card the player just got from breeding or evolving. */
+export interface NewArrival {
+  card: PigCard;
   /** The player didn't own this card before. */
   isNew: boolean;
 }
 
+export type Baby = NewArrival;
+
 /**
- * Pairs two cards, using up one spare copy of each, and adds the baby to the
- * collection (and to the herd, if it's new and there's room). Returns null,
- * changing nothing, if either id isn't in the set or the player lacks the spares.
+ * Pairs two guinea pigs, using up one spare copy of each, and adds the baby
+ * to the collection (and to the herd, if it's new and there's room). Returns
+ * null, changing nothing, if either isn't a guinea pig in the set or the
+ * player lacks the spares.
  */
 export function breed(
   state: GameState,
@@ -171,13 +205,15 @@ export function breed(
   now: number,
   rng: Rng,
 ): { state: GameState; baby: Baby } | null {
-  const [a, b] = parentIds.map((id) => rules.set.cards.find((card) => card.id === id));
+  const a = pigIn(rules.set, parentIds[0]);
+  const b = pigIn(rules.set, parentIds[1]);
   if (!a || !b || !canBreed(state.collection, a.id, b.id)) return null;
 
+  const before = accrued(state, rules, now);
   const card = drawBaby(rules.set, rules.breeding, a, b, rng);
-  const isNew = copiesOf(state.collection, card.id) === 0;
+  const isNew = copiesOf(before.collection, card.id) === 0;
   const goals = progress(
-    state,
+    before,
     rules,
     [
       ['breed', 1],
@@ -186,55 +222,27 @@ export function breed(
     now,
     rng,
   );
+  const collection = addCards(removeCopies(before.collection, parentIds), [card]);
   return {
     state: {
-      ...state,
-      collection: addCards(removeCopies(state.collection, parentIds), [card]),
-      herd: isNew ? joinHerd(state.herd, [card.id], rules.herd, now) : state.herd,
+      ...before,
+      collection,
+      herd: isNew ? joinHerd(before.herd, [card.id], herdRoom(collection, rules.set, rules.herd), now) : before.herd,
       goals,
     },
     baby: { card, isNew },
   };
 }
 
-/** What a guinea pig gave back for being cared for. */
-export interface Thanks {
-  /** Treats earned: 0 once today's cap is reached. */
-  treats: number;
-  /** The friendship level it just reached, or null. */
-  levelUp: number | null;
-  /** Treats it gave as a gift for reaching that level (not counted against the cap). */
-  gift: number;
-}
-
-/** A herd treat payout: capped earnings plus friendship, with any level-up gift. */
-function reward(
-  state: GameState,
-  rules: GameRules,
-  herd: readonly HerdPig[],
-  cardId: string,
-  treats: number,
-  friendship: number,
-  now: number,
-): { state: GameState; thanks: Thanks } {
-  const { earned, today } = earn(state.treatsToday, rules.treats, treats, now);
-  const befriended = befriend(herd, cardId, friendship, rules.herd.friendship);
-  const gift = befriended.levelUp ? befriended.levelUp * rules.herd.friendship.giftPerLevel : 0;
-  return {
-    state: { ...state, herd: befriended.herd, treats: state.treats + earned + gift, treatsToday: today },
-    thanks: { treats: earned, levelUp: befriended.levelUp, gift },
-  };
-}
-
 export type Care =
-  | ({ kind: 'met'; need: Need } & Thanks)
+  | { kind: 'met'; need: Need }
   /** It wanted something else; nothing changed. */
   | { kind: 'refused'; wanted: Need };
 
 /**
  * Offers a guinea pig in the herd a veggie or pets. If it's what it wanted,
- * earns its reward (as far as today's cap allows) and friendship. Returns
- * null, changing nothing, if it doesn't want anything.
+ * it's happy for longer. Returns null, changing nothing, if it doesn't want
+ * anything.
  */
 export function careFor(
   state: GameState,
@@ -244,36 +252,124 @@ export function careFor(
   now: number,
   rng: Rng,
 ): { state: GameState; care: Care } | null {
-  const met = meetNeed(state.herd, cardId, given, rules.herd, now, rng);
+  const before = accrued(state, rules, now);
+  const met = meetNeed(before.herd, cardId, given, rules.herd, now, rng);
   if (!met) return null;
   if (met.kind === 'refused') return { state, care: met };
-  const amount = isVeggie(met.need) ? rules.herd.reward.food : rules.herd.reward.pets;
-  const paid = reward(state, rules, met.herd, cardId, amount, rules.herd.friendship.perCare, now);
-  const goals = progress(paid.state, rules, [[isVeggie(met.need) ? 'feed' : 'pet', 1]], now, rng);
-  return { state: { ...paid.state, goals }, care: { kind: 'met', need: met.need, ...paid.thanks } };
+  const cared = { ...before, herd: met.herd };
+  const goals = progress(cared, rules, [[isVeggie(met.need) ? 'feed' : 'pet', 1]], now, rng);
+  return { state: { ...cared, goals }, care: { kind: 'met', need: met.need } };
 }
 
-/** Catches a guinea pig doing zoomies. Returns null, changing nothing, if it isn't zooming now. */
-export function catchZoomies(
+/** Catches a guinea pig doing zoomies: it's happy for longer. Null, changing nothing, if it isn't zooming now. */
+export function catchZoomies(state: GameState, rules: GameRules, cardId: string, now: number, rng: Rng): { state: GameState } | null {
+  const before = accrued(state, rules, now);
+  const caught = catchZoomiesIn(before.zoomies, before.herd, cardId, rules.herd, now);
+  if (!caught) return null;
+  const next = { ...before, zoomies: caught.zoomies, herd: caught.herd };
+  return { state: { ...next, goals: progress(next, rules, [['zoomies', 1]], now, rng) } };
+}
+
+/**
+ * Collects the whole treats the herd has earned (a fraction waits for next
+ * time). Returns null, changing nothing, if there isn't a whole treat yet.
+ */
+export function collect(state: GameState, rules: GameRules, now: number, rng: Rng): { state: GameState; treats: number } | null {
+  const before = accrued(state, rules, now);
+  const treats = Math.floor(before.earnings.waiting);
+  if (treats < 1) return null;
+  const next = {
+    ...before,
+    treats: before.treats + treats,
+    earnings: { ...before.earnings, waiting: before.earnings.waiting - treats },
+  };
+  return { state: { ...next, goals: progress(next, rules, [['collect', 1]], now, rng) }, treats };
+}
+
+/**
+ * Moves one of the player's guinea pigs into the herd, if there's room and
+ * it isn't there already. Null, changing nothing, otherwise.
+ */
+export function addToHerd(state: GameState, rules: GameRules, cardId: string, now: number): { state: GameState } | null {
+  if (!pigIn(rules.set, cardId) || copiesOf(state.collection, cardId) === 0) return null;
+  const room = herdRoom(state.collection, rules.set, rules.herd);
+  if (state.herd.length >= room || state.herd.some((pig) => pig.cardId === cardId)) return null;
+  const before = accrued(state, rules, now);
+  return { state: { ...before, herd: joinHerd(before.herd, [cardId], room, now) } };
+}
+
+/** Takes a guinea pig out of the herd. Its growth is lost. Null if it isn't in the herd. */
+export function removeFromHerd(state: GameState, rules: GameRules, cardId: string, now: number): { state: GameState } | null {
+  if (!state.herd.some((pig) => pig.cardId === cardId)) return null;
+  const before = accrued(state, rules, now);
+  const zoomies = before.zoomies.current?.cardId === cardId ? { ...before.zoomies, current: null } : before.zoomies;
+  return { state: { ...before, herd: before.herd.filter((pig) => pig.cardId !== cardId), zoomies } };
+}
+
+/**
+ * Puts an item card in one of the pen's spots, or clears it with null. Null,
+ * changing nothing, if the spot doesn't exist, its area isn't open yet, or no
+ * copy of the item is free.
+ */
+export function decorate(
+  state: GameState,
+  rules: GameRules,
+  spot: number,
+  cardId: string | null,
+  now: number,
+): { state: GameState } | null {
+  const open = openSpots(state.collection, rules.set, rules.herd);
+  const pen = placeItem(state.pen, spot, cardId, rules.set, state.collection, open);
+  if (!pen) return null;
+  const before = accrued(state, rules, now);
+  return { state: { ...before, pen } };
+}
+
+export interface Evolved extends NewArrival {
+  from: PigCard;
+}
+
+/**
+ * Evolves a guinea pig in the herd that has grown enough: the player gets a
+ * rarer card that takes after it, and keeps the original. The new card takes
+ * its place in the herd and starts growing from nothing. Returns null,
+ * changing nothing, if it isn't in the herd, isn't ready, or is already as
+ * rare as the set goes.
+ */
+export function evolve(
   state: GameState,
   rules: GameRules,
   cardId: string,
   now: number,
   rng: Rng,
-): { state: GameState; thanks: Thanks } | null {
-  const zoomies = catchZoomiesIn(state.zoomies, cardId, now);
-  if (!zoomies) return null;
-  const { zoomies: z } = rules.herd;
-  const paid = reward({ ...state, zoomies }, rules, state.herd, cardId, z.reward, rules.herd.friendship.perZoomies, now);
-  const goals = progress(paid.state, rules, [['zoomies', 1]], now, rng);
-  return { state: { ...paid.state, goals }, thanks: paid.thanks };
+): { state: GameState; evolved: Evolved } | null {
+  const from = pigIn(rules.set, cardId);
+  const before = accrued(state, rules, now);
+  const pig = before.herd.find((p) => p.cardId === cardId);
+  if (!from || !pig || !readyToEvolve(pig, rules.set, rules.herd)) return null;
+  const inHerd = before.herd.map((p) => p.cardId);
+  const card = drawEvolution(rules.set, from, rules.breeding, inHerd, rng);
+  if (!card) return null;
+
+  const isNew = copiesOf(before.collection, card.id) === 0;
+  const next: GameState = {
+    ...before,
+    collection: addCards(before.collection, [card]),
+    herd: evolveInHerd(before.herd, cardId, card.id),
+  };
+  return {
+    state: { ...next, goals: progress(next, rules, [['newCard', isNew ? 1 : 0]], now, rng) },
+    evolved: { from, card, isNew },
+  };
 }
 
 /**
  * Brings the state up to `now`: guinea pigs whose time has come want
  * something, and a new day gets new goals. With `pen`, zoomies start and end
  * too; only the herd screen asks for that, so zoomies aren't missed while the
- * pen is out of sight. Returns the same state when nothing changed.
+ * pen is out of sight. Earnings and growth are left to `accrued`, which every
+ * change calls first, so this doesn't save a new state every few seconds.
+ * Returns the same state when nothing changed.
  */
 export function settle(state: GameState, rules: GameRules, now: number, rng: Rng, pen = false): GameState {
   const herd = settleHerd(state.herd, rules.herd, now, rng);
@@ -296,9 +392,9 @@ export function enteredShowToday(state: GameState, now: number): boolean {
 }
 
 /**
- * Enters one of the player's cards in today's show and judges it. Friendship
- * counts if that guinea pig lives in the herd. Returns null, changing nothing,
- * if they don't own it or already entered today.
+ * Enters one of the player's guinea pigs in today's show and judges it. It
+ * gets a bonus if it lives in the herd and is happy. Returns null, changing
+ * nothing, if they don't own it, it's an item, or they already entered today.
  */
 export function enterShow(
   state: GameState,
@@ -307,7 +403,7 @@ export function enterShow(
   now: number,
   rng: Rng,
 ): { state: GameState; result: ShowResult } | null {
-  const card = rules.set.cards.find((c) => c.id === cardId);
+  const card = pigIn(rules.set, cardId);
   if (!card || copiesOf(state.collection, cardId) === 0 || enteredShowToday(state, now)) return null;
 
   const day = dayKey(now);
@@ -315,8 +411,7 @@ export function enterShow(
   const cls = showClass(today.classId);
   if (!cls) return null;
   const pig = state.herd.find((p) => p.cardId === cardId);
-  const level = pig ? friendshipLevel(pig.friendship, rules.herd.friendship) : 0;
-  const score = judge(card, level, cls, rules.show, rng);
+  const score = judge(card, pig ? isHappy(pig, now) : false, cls, rules.show, rng);
   const place = placeAmong(score.total, today.rivals);
   const treats = prizeFor(place, rules.show);
   const result: ShowResult = {
@@ -347,6 +442,13 @@ export function enterShow(
   };
 }
 
+/** Testing aid: the herd earns and grows as if `ms` had passed (everyone counts as content). */
+export function fastForward(state: GameState, rules: GameRules, ms: number, now: number): GameState {
+  const before = accrued(state, rules, now);
+  const ahead = accrue(before.herd, { ...before.earnings, at: now - ms }, before.pen, rules.set, rules.herd, now);
+  return { ...before, herd: ahead.herd, earnings: ahead.earnings };
+}
+
 /** A save from version 1: free packs on a timer, four rarities, no herd. */
 export interface SavedVersion1 {
   collection?: Collection;
@@ -358,21 +460,46 @@ export interface SavedVersion1 {
 /** A save from version 2: treats and a herd, no timer, needs were just 'food' or 'pets'. */
 export interface SavedVersion2 extends SavedVersion1 {
   treats?: number;
-  treatsToday?: TreatsToday;
-  herd?: readonly { cardId: string; need: 'food' | 'pets' | null; needAt: number }[];
+  herd?: readonly { cardId: string; need: string | null; needAt: number }[];
 }
 
+/** A save from version 3: herd care paid treats up to a daily cap, guinea pigs had friendship. */
+export interface SavedVersion3 extends SavedVersion2 {
+  zoomies?: ZoomiesState;
+  goals?: DailyGoals;
+  lastShow?: (Omit<ShowResult, 'score'> & { score: Omit<ShowResult['score'], 'carePoints'> & { friendshipPoints?: number } }) | null;
+  rosettes?: GameState['rosettes'];
+}
+
+const NEEDS: readonly string[] = ['carrot', 'lettuce', 'pepper', 'pets'];
+
 /**
- * Upgrades a version 1 or 2 save to the current shape. A version 1 save keeps
- * its timer, and the player's first guinea pigs (in set order) form the herd.
- * A version 2 save keeps its treats and herd and gets a full timer.
+ * Upgrades a version 1, 2 or 3 save to the current shape. Cards, packs and
+ * treats carry over. A version 1 save's first guinea pigs (in set order) form
+ * the herd; later saves keep their herd, with growth starting now. A version
+ * 2 save gets a full free-pack timer. The pen starts empty.
  */
-export function fromOldSave(saved: SavedVersion2, rules: GameRules, now: number): GameState {
+export function fromOldSave(saved: SavedVersion3, rules: GameRules, now: number): GameState {
   const collection = saved.collection ?? {};
-  const owned = rules.set.cards.filter((card) => copiesOf(collection, card.id) > 0).map((card) => card.id);
+  const owned = rules.set.cards
+    .filter((card) => isPig(card) && copiesOf(collection, card.id) > 0)
+    .map((card) => card.id);
+  const room = herdRoom(collection, rules.set, rules.herd);
   const herd: HerdPig[] = saved.herd
-    ? saved.herd.map((pig) => ({ ...pig, need: pig.need === 'food' ? 'carrot' : pig.need, friendship: 0 }))
-    : joinHerd([], owned, rules.herd, now);
+    ? saved.herd
+        .filter((pig) => pigIn(rules.set, pig.cardId))
+        .slice(0, room)
+        .map((pig) => ({
+          cardId: pig.cardId,
+          need: pig.need === 'food' ? 'carrot' : NEEDS.includes(pig.need ?? '') ? (pig.need as Need) : null,
+          needAt: pig.needAt,
+          happyUntil: 0,
+          grown: 0,
+        }))
+    : joinHerd([], owned, room, now);
+  const lastShow = saved.lastShow
+    ? { ...saved.lastShow, score: { ...saved.lastShow.score, carePoints: saved.lastShow.score.friendshipPoints ?? 0 } }
+    : null;
   return {
     ...newGame(rules, now),
     collection,
@@ -380,7 +507,29 @@ export function fromOldSave(saved: SavedVersion2, rules: GameRules, now: number)
     packsSince: { ...NO_PACKS_YET, ...saved.packsSince },
     packsOpened: saved.packsOpened ?? 0,
     treats: saved.treats ?? rules.treats.starting,
-    treatsToday: saved.treatsToday ?? NONE_TODAY,
     herd,
+    zoomies: saved.zoomies ?? NO_ZOOMIES,
+    goals: saved.goals ?? NO_GOALS,
+    lastShow,
+    rosettes: saved.rosettes ?? {},
   };
+}
+
+/**
+ * Upgrades a version 4 save (a pen of one area) to the current shape: the
+ * pen gets empty spots for the areas it didn't have. Everything else carries
+ * over as it was.
+ */
+export function fromVersion4Save(saved: GameState, rules: GameRules): GameState {
+  return { ...saved, pen: fitPen(saved.pen ?? [], rules.herd) };
+}
+
+/** The version of the saved game's shape. Raise it, and handle the old one below, whenever GameState changes. */
+export const SAVE_VERSION = 5;
+
+/** Brings a save of any earlier version up to the current shape. */
+export function migrateSave(saved: unknown, version: number, rules: GameRules, now: number): GameState {
+  if (version < 4) return fromOldSave((saved ?? {}) as SavedVersion3, rules, now);
+  if (version < 5) return fromVersion4Save(saved as GameState, rules);
+  return saved as GameState;
 }

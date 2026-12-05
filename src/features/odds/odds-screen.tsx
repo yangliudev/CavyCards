@@ -31,14 +31,21 @@ function finishNotes(byRarity: Record<Rarity, readonly CardDef[]>): string[] {
 
 function describeEvery(ms: number): string {
   const hours = ms / 3_600_000;
+  const days = hours / 24;
+  if (Number.isInteger(days)) return `${days} ${days === 1 ? 'day' : 'days'}`;
   return Number.isInteger(hours) ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : `${Math.round(ms / 60_000)} minutes`;
 }
 
 function describeEarning({ timer, treats, herd, goals, show }: GameRules): string[] {
+  const { perHour, comfort, perComfort, storeMs } = herd.earning;
+  const rates = RARITIES.map((r) => perHour[r]);
+  const comforts = RARITIES.map((r) => comfort[r]);
+  const grows = RARITIES.flatMap((r) => (herd.growMs[r] ? [herd.growMs[r]] : []));
   return [
     `You get a free pack every ${describeEvery(timer.intervalMs)}. Up to ${timer.maxStored} wait for you while you're away.`,
-    `Extra packs cost ${treats.packPrice} treats. Your herd earns them: ${herd.reward.food} for the veggie a hungry guinea pig wants, ${herd.reward.pets} for petting one that wants attention and ${herd.zoomies.reward} for catching one doing zoomies, up to ${treats.dailyCap} a day.`,
-    `Friends give gifts: a guinea pig reaching a new friendship level gives ${herd.friendship.giftPerLevel} treats times the level.`,
+    `Extra packs cost ${treats.packPrice} treats. Your herd earns them on its own: each guinea pig ${Math.min(...rates)} to ${Math.max(...rates)} treats an hour, more for rarer ones. They wait in the pen to be collected, up to ${describeEvery(storeMs)}' worth.`,
+    `Items in the pen add ${Math.min(...comforts)} to ${Math.max(...comforts)} comfort each, by rarity, and every point of comfort makes the herd earn ${Math.round(perComfort * 100)}% more.`,
+    `A guinea pig given what it wants is happy for ${describeEvery(herd.happy.perNeedMs)} more, and happy guinea pigs earn and grow ${Math.round(herd.happy.boost * 100)}% faster. After ${describeEvery(Math.min(...grows))} to ${describeEvery(Math.max(...grows))} in the herd, by rarity, a guinea pig can evolve into a rarer one like it.`,
     `Daily goals pay ${goals.reward} treats each, and ${goals.bonus} more for finishing all ${goals.perDay}. The Cavy Show pays ${show.prizes.join(', ').replace(/, (\d+)$/, ' or $1')} treats by place.`,
   ];
 }

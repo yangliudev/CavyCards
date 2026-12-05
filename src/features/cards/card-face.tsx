@@ -18,6 +18,7 @@ import { Platform } from 'react-native';
 import { seededRandom } from '@/game/random';
 
 import { shade } from './color';
+import { ItemArt } from './item-art';
 import { PIG_BODY, PIG_DESIGN_WIDTH, PIG_EAR, PigArt } from './pig-art';
 import type { CardDef } from './types';
 
@@ -107,7 +108,7 @@ const PEARL = ['#ffd1e8', '#fff3b0', '#c9f5d9', '#c8e6ff', '#e3d1ff'];
 const TEXT = { name: '#4a3128', subtitle: '#8a6f5c', number: '#a48b78' } as const;
 const PIPS = { low: '#e58f8f', high: '#d99a2b' } as const;
 
-/** The static front of a card: frame, art window with the pig, name plate. */
+/** The static front of a card: frame, art window with the pig or item, name plate. */
 export function CardFace({ card, width, fonts }: { card: CardDef; width: number; fonts: CardFonts }) {
   const layout = layoutOf(card);
   const g = cardGeometry(width, layout);
@@ -150,12 +151,21 @@ export function CardFace({ card, width, fonts }: { card: CardDef; width: number;
           height={fullArt ? g.artH : sceneH * 0.6}
           color={shade(bgBottom, 0.08)}
         />
-        <PigArt
-          look={card.look}
-          x={g.artX + (g.artW - pigW) / 2}
-          y={g.artY + sceneH * 0.86 - pigW * 0.61}
-          width={pigW}
-        />
+        {card.kind === 'pig' ? (
+          <PigArt
+            look={card.look}
+            x={g.artX + (g.artW - pigW) / 2}
+            y={g.artY + sceneH * 0.86 - pigW * 0.61}
+            width={pigW}
+          />
+        ) : (
+          <ItemArt
+            item={card.item}
+            x={g.artX + (g.artW - pigW) / 2}
+            y={g.artY + sceneH * 0.86 - pigW * 0.61}
+            width={pigW}
+          />
+        )}
       </Group>
       <RoundedRect
         x={g.artX}
@@ -173,9 +183,9 @@ export function CardFace({ card, width, fonts }: { card: CardDef; width: number;
   );
 }
 
-/** Soft light spots in the sky of a full-art card, placed from the pig's seed so a card always looks the same. */
+/** Soft light spots in the sky of a full-art card, placed from its number so a card always looks the same. */
 function Bokeh({ card, x, y, w, h }: { card: CardDef; x: number; y: number; w: number; h: number }) {
-  const rand = seededRandom(card.look.seed * 31 + 7);
+  const rand = seededRandom(card.number * 31 + 7);
   return (
     <>
       {Array.from({ length: 9 }, (_, i) => (

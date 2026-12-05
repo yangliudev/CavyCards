@@ -1,13 +1,14 @@
-import type { CardDef, PigLook } from '@/features/cards/types';
+import type { PigCard, PigLook } from '@/features/cards/types';
 
-import { cardsByRarity, RARITIES, type CardSet } from './card-set';
+import { groupByRarity, pigsOf, RARITIES, type CardSet } from './card-set';
 import { sparesOf, type Collection } from './collection';
 import { slotOdds, type RarityOdds, type RarityWeights } from './draw-pack';
 import { pickWeighted, type Rng } from './random';
 
 /*
- * Breeding: pair two cards the player has spare copies of, and get a baby
- * card from the set. Each parent uses up one spare copy, never the last one.
+ * Breeding: pair two guinea pig cards the player has spare copies of, and get
+ * a baby guinea pig card from the set. Each parent uses up one spare copy,
+ * never the last one. Items don't breed.
  *
  * The baby's rarity is rolled first, from fixed odds. Then it's a card of that
  * rarity, likelier the more of its traits the parents have. So choosing
@@ -29,8 +30,11 @@ export interface BreedingRules {
 /** The traits a baby inherits: hair type and coat pattern. */
 export const TRAITS = ['breed', 'pattern'] as const satisfies readonly (keyof PigLook)[];
 
-/** How much `card` takes after the parents: per trait, the share of parents with it, plus a little. */
-function likeness(card: CardDef, a: CardDef, b: CardDef, rules: BreedingRules): number {
+/**
+ * How much `card` takes after the parents: per trait, the share of parents
+ * with it, plus a little. Evolving uses it too, with one guinea pig as both.
+ */
+export function likeness(card: PigCard, a: PigCard, b: PigCard, rules: BreedingRules): number {
   let weight = 1;
   for (const trait of TRAITS) {
     const value = card.look[trait];
@@ -40,22 +44,23 @@ function likeness(card: CardDef, a: CardDef, b: CardDef, rules: BreedingRules): 
   return weight;
 }
 
-/** The chance of each rarity for a baby. Rarities the set has no cards of drop out. */
+/** The chance of each rarity for a baby. Rarities the set has no guinea pigs of drop out. */
 export function babyRarityOdds(set: CardSet, rules: BreedingRules): RarityOdds {
-  return slotOdds(cardsByRarity(set), rules.rarity);
+  return slotOdds(groupByRarity(pigsOf(set)), rules.rarity);
 }
 
 export interface BabyOdds {
-  card: CardDef;
+  card: PigCard;
   chance: number;
 }
 
 /**
- * The chance of each card being the baby of `a` and `b`, in set order; they
- * add up to 1. The draw uses this too, so the odds shown are exactly the odds.
+ * The chance of each guinea pig being the baby of `a` and `b`, in set order;
+ * they add up to 1. The draw uses this too, so the odds shown are exactly the odds.
  */
-export function babyOdds(set: CardSet, rules: BreedingRules, a: CardDef, b: CardDef): BabyOdds[] {
-  const byRarity = cardsByRarity(set);
+export function babyOdds(set: CardSet, rules: BreedingRules, a: PigCard, b: PigCard): BabyOdds[] {
+  const pigs = pigsOf(set);
+  const byRarity = groupByRarity(pigs);
   const rarityOdds = slotOdds(byRarity, rules.rarity);
   const chances = new Map<string, number>();
   for (const r of RARITIES) {
@@ -68,11 +73,11 @@ export function babyOdds(set: CardSet, rules: BreedingRules, a: CardDef, b: Card
       chances.set(card.id, rarityOdds[r] * share);
     });
   }
-  return set.cards.map((card) => ({ card, chance: chances.get(card.id) ?? 0 }));
+  return pigs.map((card) => ({ card, chance: chances.get(card.id) ?? 0 }));
 }
 
 /** Picks the baby of `a` and `b`. */
-export function drawBaby(set: CardSet, rules: BreedingRules, a: CardDef, b: CardDef, rng: Rng): CardDef {
+export function drawBaby(set: CardSet, rules: BreedingRules, a: PigCard, b: PigCard, rng: Rng): PigCard {
   const odds = babyOdds(set, rules, a, b);
   return pickWeighted(
     odds.map((o) => o.card),
@@ -98,4 +103,9 @@ export function coveredBySpares(collection: Collection, cardIds: readonly string
 /** Whether the player has the spare copies to pair these two (the same card twice takes two spares). */
 export function canBreed(collection: Collection, aId: string, bId: string): boolean {
   return coveredBySpares(collection, [aId, bId]).length === 2;
+}
+
+/** Spare copies of the set's guinea pigs, in total: what breeding can use. Items don't count. */
+export function pigSpares(collection: Collection, set: CardSet): number {
+  return pigsOf(set).reduce((sum, card) => sum + sparesOf(collection, card.id), 0);
 }

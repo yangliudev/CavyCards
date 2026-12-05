@@ -1,11 +1,12 @@
+import { pigIn, pigsOf } from '../card-set';
 import { seededRandom } from '../random';
 import { GAME_RULES, SHOW_RULES } from '../rules';
 import { classesFor, fitsClass, judge, placeAmong, prizeFor, remarkFor, showClass, showOfDay } from '../show';
 
 const set = GAME_RULES.set;
 const card = (id: string) => {
-  const found = set.cards.find((c) => c.id === id);
-  if (!found) throw new Error(`no card ${id}`);
+  const found = pigIn(set, id);
+  if (!found) throw new Error(`no guinea pig ${id}`);
   return found;
 };
 const dutch = showClass('dutch')!;
@@ -17,8 +18,8 @@ describe('show classes', () => {
     expect(fitsClass(card('biscuit'), showClass('smooth')!)).toBe(true);
   });
 
-  it('only come up when the set has a card for them', () => {
-    expect(classesFor(set).every((cls) => set.cards.some((c) => fitsClass(c, cls)))).toBe(true);
+  it('only come up when the set has a guinea pig for them', () => {
+    expect(classesFor(set).every((cls) => pigsOf(set).some((c) => fitsClass(c, cls)))).toBe(true);
     expect(classesFor({ ...set, cards: [card('oreo')] }).map((c) => c.id)).toEqual(['smooth', 'dutch']);
   });
 });
@@ -30,8 +31,9 @@ describe('showOfDay', () => {
     expect(days.size).toBeGreaterThan(1);
   });
 
-  it('has distinct rivals scoring within range', () => {
+  it('has distinct rivals with guinea pigs, scoring within range', () => {
     const { rivals } = showOfDay('2026-12-04', set, SHOW_RULES);
+    expect(rivals.every((r) => pigIn(set, r.cardId))).toBe(true);
     expect(rivals).toHaveLength(SHOW_RULES.rivals);
     expect(new Set(rivals.map((r) => r.exhibitor)).size).toBe(rivals.length);
     for (const r of rivals) {
@@ -42,17 +44,19 @@ describe('showOfDay', () => {
 });
 
 describe('judging', () => {
-  it('adds class, rarity, friendship and luck', () => {
-    const score = judge(card('waffles'), 2, dutch, SHOW_RULES, () => 0.5);
+  it('adds class, rarity, happiness and luck', () => {
+    const score = judge(card('waffles'), true, dutch, SHOW_RULES, () => 0.5);
     expect(score).toEqual({
       inClass: true,
       classPoints: SHOW_RULES.inClass,
       rarityPoints: 3 * SHOW_RULES.perPip,
-      friendshipPoints: 2 * SHOW_RULES.perFriendshipLevel,
+      carePoints: SHOW_RULES.happyBonus,
       luckPoints: Math.round(0.5 * SHOW_RULES.luck),
-      total: SHOW_RULES.inClass + 3 * SHOW_RULES.perPip + 2 * SHOW_RULES.perFriendshipLevel + Math.round(0.5 * SHOW_RULES.luck),
+      total: SHOW_RULES.inClass + 3 * SHOW_RULES.perPip + SHOW_RULES.happyBonus + Math.round(0.5 * SHOW_RULES.luck),
     });
-    expect(judge(card('biscuit'), 0, dutch, SHOW_RULES, () => 0).classPoints).toBe(SHOW_RULES.outOfClass);
+    const plain = judge(card('biscuit'), false, dutch, SHOW_RULES, () => 0);
+    expect(plain.classPoints).toBe(SHOW_RULES.outOfClass);
+    expect(plain.carePoints).toBe(0);
   });
 
   it('places among the rivals, ties going to the player', () => {
@@ -67,11 +71,11 @@ describe('judging', () => {
   });
 
   it('writes a remark about the coat, temperament and the day', () => {
-    const score = judge(card('oreo'), 1, dutch, SHOW_RULES, seededRandom(1));
+    const score = judge(card('oreo'), true, dutch, SHOW_RULES, seededRandom(1));
     const remark = remarkFor(card('oreo'), score, dutch, seededRandom(1));
     expect(remark).toMatch(/^A lovely Dutch/);
     expect(remark).toContain('well loved');
-    const off = remarkFor(card('biscuit'), judge(card('biscuit'), 0, dutch, SHOW_RULES, seededRandom(2)), dutch, seededRandom(2));
+    const off = remarkFor(card('biscuit'), judge(card('biscuit'), false, dutch, SHOW_RULES, seededRandom(2)), dutch, seededRandom(2));
     expect(off).toMatch(/^Not quite a dutch entry/);
   });
 });

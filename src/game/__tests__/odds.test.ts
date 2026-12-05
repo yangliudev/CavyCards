@@ -29,10 +29,12 @@ describe('odds', () => {
   });
 
   it('splits a rarity evenly across its cards', () => {
+    // Guinea pigs and items alike: Mochi, Pip and the Hammock.
     const holos = cardOdds(set, PACK_RULES).filter((c) => c.card.rarity === 4);
-    expect(holos).toHaveLength(2);
-    expect(holos[0].perSlot[4]).toBeCloseTo(0.1 / 2);
-    expect(holos[0].perPack).toBeCloseTo(1 - (1 - 0.04 / 2) * (1 - 0.1 / 2));
+    expect(holos).toHaveLength(3);
+    expect(holos[0].perSlot[4]).toBeCloseTo(0.1 / 3);
+    expect(holos[2].perSlot[4]).toBeCloseTo(0.1 / 3);
+    expect(holos[0].perPack).toBeCloseTo(1 - (1 - 0.04 / 3) * (1 - 0.1 / 3));
   });
 
   it('groups cards in a row with identical odds', () => {

@@ -1,10 +1,16 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { comfortOf } from '@/game/herd';
+import { GAME_RULES } from '@/game/rules';
+
 import { formatCardNumber } from './card-face';
 import { finishLabel, rarityPips } from './format';
 import type { CardDef } from './types';
 
-/** A card's name and details under a large card: subtitle, number, rarity, finish and copies owned. */
+/**
+ * A card's name and details under a large card: subtitle, number, rarity,
+ * finish and copies owned, plus what an item adds to the pen.
+ */
 export function CardInfo({ card, copies }: { card: CardDef; copies: number }) {
   const finish = finishLabel(card.finish);
   return (
@@ -17,6 +23,9 @@ export function CardInfo({ card, copies }: { card: CardDef; copies: number }) {
         {rarityPips(card.rarity)}
         {finish ? ` · ${finish}` : ''} · {copies === 1 ? '1 copy' : `${copies} copies`}
       </Text>
+      {card.kind === 'item' && (
+        <Text style={styles.detail}>Adds {comfortOf(card, GAME_RULES.herd)} comfort to the herd&apos;s pen</Text>
+      )}
     </View>
   );
 }
