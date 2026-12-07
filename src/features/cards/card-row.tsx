@@ -6,6 +6,10 @@ import { CARD_ASPECT } from './card-face';
 import { renderImage } from './render-image';
 import type { CardDef } from './types';
 
+/** How many times a row tries to draw, and the wait before each retry (times the attempt). */
+const MAX_ATTEMPTS = 4;
+const RETRY_MS = 400;
+
 interface CardRowProps<C extends CardDef> {
   cards: readonly C[];
   /** Cards per full row, so a short last row still lines up with the rest. */
@@ -42,6 +46,7 @@ export function CardRow<C extends CardDef>({ cards, columns, cardW, gap, renderC
   const [drawn, setDrawn] = useState<{ key: string; image: SkImage } | null>(null);
   useEffect(() => {
     let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const row = (
       <Group>
         {cards.map((card, i) => (
@@ -51,15 +56,35 @@ export function CardRow<C extends CardDef>({ cards, columns, cardW, gap, renderC
         ))}
       </Group>
     );
-    void renderImage(row, rowW, cardH).then((image) => {
-      if (!cancelled && image) setDrawn({ key, image });
-    });
+    // Drawing fails when the device is short of memory for a moment; trying
+    // again shortly beats a row that stays blank.
+    const draw = (attempt: number) => {
+      void renderImage(row, rowW, cardH)
+        .catch(() => null)
+        .then((image) => {
+          if (cancelled) image?.dispose();
+          else if (image) setDrawn({ key, image });
+          else if (attempt < MAX_ATTEMPTS) retry = setTimeout(() => draw(attempt + 1), RETRY_MS * attempt);
+        });
+    };
+    draw(1);
     return () => {
       cancelled = true;
+      clearTimeout(retry);
     };
     // `key` changes whenever what the row draws does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, rowW, cardH]);
+
+  // Frees each drawing once a newer one is on screen or the row has gone,
+  // rather than waiting for the garbage collector: a row is a few megabytes,
+  // and filtering or scrolling the binder draws rows by the dozen. (The
+  // canvas keeps its own reference to what it last showed.)
+  useEffect(() => {
+    if (!drawn) return;
+    const { image } = drawn;
+    return () => image.dispose();
+  }, [drawn]);
 
   return (
     <View style={[styles.row, { width: rowW, height: cardH }]}>

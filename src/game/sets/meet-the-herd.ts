@@ -1,3 +1,4 @@
+import { BREED_NAME, PATTERN_NAME } from '@/features/cards/format';
 import type { Breed, CardDef, CoatPattern, Finish, ItemKind, PigLook, Pose, Rarity } from '@/features/cards/types';
 
 import type { CardSet } from '../card-set';
@@ -14,29 +15,6 @@ import type { CardSet } from '../card-set';
  */
 
 const FINISH: Record<Rarity, Finish> = { 1: 'plain', 2: 'plain', 3: 'goldFrame', 4: 'holo', 5: 'fullArt' };
-
-const BREED_NAME: Record<Breed, string> = {
-  american: 'American',
-  abyssinian: 'Abyssinian',
-  teddy: 'Teddy',
-  peruvian: 'Peruvian',
-  silkie: 'Silkie',
-  texel: 'Texel',
-  coronet: 'Coronet',
-  skinny: 'Skinny pig',
-};
-
-const PATTERN_NAME: Record<CoatPattern, string> = {
-  self: 'Self',
-  dutch: 'Dutch',
-  agouti: 'Agouti',
-  tortoiseshell: 'Tortoiseshell',
-  tortAndWhite: 'Tort & White',
-  roan: 'Roan',
-  brindle: 'Brindle',
-  himalayan: 'Himalayan',
-  dalmatian: 'Dalmatian',
-};
 
 /** Coat and skin colors, as base and accent (and a second accent for tort & white). */
 type Colors = Pick<PigLook, 'base' | 'accent' | 'accent2'>;

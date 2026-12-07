@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,10 +10,12 @@ import { CardThumbnail } from '@/features/cards/card-thumbnail';
 import type { CardDef } from '@/features/cards/types';
 import { Font } from '@/features/fonts/fonts';
 import { pigSpares } from '@/game/breeding';
+import { filterCards, filterCount, NO_FILTER, type CardFilter } from '@/game/card-filter';
 import { copiesOf, progressInSet, type Collection } from '@/game/collection';
 import { GAME_RULES } from '@/game/rules';
 import { useGameStore } from '@/game/store';
 
+import { FilterBar, FilterPanel, filterSummary, ShowSwitch } from './binder-filters';
 import { EmptySlot } from './empty-slot';
 
 const COLUMNS = 3;
@@ -27,25 +29,37 @@ const MAX_CARD_WIDTH = 160;
  * The set in number order, three cards to a row: owned cards face up (with
  * their foil frozen at an angle), missing ones as empty slots. Tap an owned
  * card to see it large. The list only mounts the rows near the screen.
+ *
+ * Filters narrow it: found, missing or spare cards, always on show, and a
+ * Filters panel for type, rarity, hair, coat and pen basic. They last while
+ * the app runs (the tab stays mounted), not between launches.
  */
 export function BinderScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const collection = useGameStore((s) => s.collection);
+  const pen = useGameStore((s) => s.pen);
   const set = GAME_RULES.set;
+  const [filter, setFilter] = useState<CardFilter>(NO_FILTER);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const { owned, total } = progressInSet(collection, set);
   const spares = pigSpares(collection, set);
 
   const cardW = Math.min(MAX_CARD_WIDTH, (width - PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
   const fonts = useCardFonts(cardW);
-  const rows = useMemo(() => rowsOf([...set.cards].sort((a, b) => a.number - b.number), COLUMNS), [set]);
+  const inOrder = useMemo(() => [...set.cards].sort((a, b) => a.number - b.number), [set]);
+  const shown = filterCards(inOrder, filter, collection, pen);
+  const rows = rowsOf(shown, COLUMNS);
+  const summary = filterSummary(filter);
 
   return (
     <View style={styles.root}>
       <FlatList
         data={rows}
         extraData={collection}
-        keyExtractor={(row) => row[0].id}
+        // Keyed by every card in the row, so a row that filtering changes is
+        // drawn afresh rather than showing its old cards until it's redrawn.
+        keyExtractor={(row) => row.map((card) => card.id).join(',')}
         renderItem={({ item }) => <BinderRow cards={item} collection={collection} cardW={cardW} fonts={fonts} />}
         ItemSeparatorComponent={RowGap}
         ListHeaderComponent={
@@ -60,6 +74,38 @@ export function BinderScreen() {
               {spares > 0 ? ` · ${spares} spare guinea ${spares === 1 ? 'pig' : 'pigs'} to breed` : ''}
             </Text>
             {owned === 0 && <Text style={styles.empty}>Open packs to start your collection.</Text>}
+
+            <ShowSwitch filter={filter} onChange={setFilter} />
+            <FilterBar
+              filter={filter}
+              open={filtersOpen}
+              onToggle={() => setFiltersOpen((o) => !o)}
+              onClear={() => setFilter(NO_FILTER)}
+              shown={shown.length}
+              total={total}
+            />
+            {filtersOpen ? (
+              <FilterPanel filter={filter} set={set} onChange={setFilter} />
+            ) : (
+              filterCount(filter) > 0 && (
+                <Text style={styles.summary} numberOfLines={2}>
+                  {summary}
+                </Text>
+              )
+            )}
+          </View>
+        }
+        ListEmptyComponent={
+          <View style={styles.none}>
+            <Text style={styles.noneTitle}>No cards match</Text>
+            <Text style={styles.noneText}>
+              {filter.show === 'spares'
+                ? 'None of these have a copy to spare yet. Duplicates from packs show up here.'
+                : 'Try fewer filters.'}
+            </Text>
+            <Pressable onPress={() => setFilter(NO_FILTER)} accessibilityRole="button" style={styles.noneButton}>
+              <Text style={styles.noneButtonText}>Clear filters</Text>
+            </Pressable>
           </View>
         }
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
@@ -129,6 +175,19 @@ const styles = StyleSheet.create({
   fill: { height: '100%', borderRadius: 4, backgroundColor: '#e8a07e' },
   count: { color: '#8a6f5c', fontSize: 13, fontFamily: Font.regular },
   empty: { fontFamily: Font.regular, color: '#b0967f', fontSize: 13, marginTop: 4 },
+  summary: { color: '#c0603f', fontSize: 13, fontFamily: Font.medium },
+  none: { alignItems: 'center', gap: 8, paddingVertical: 32, paddingHorizontal: 24 },
+  noneTitle: { color: '#4a3128', fontSize: 17, fontFamily: Font.semibold },
+  noneText: { color: '#8a6f5c', fontSize: 14, fontFamily: Font.regular, textAlign: 'center' },
+  noneButton: {
+    marginTop: 6,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#c0603f',
+  },
+  noneButtonText: { color: '#c0603f', fontSize: 15, fontFamily: Font.bold },
   hit: { ...StyleSheet.absoluteFill },
   pressed: { backgroundColor: 'rgba(90,59,46,0.12)' },
   copies: {
