@@ -30,6 +30,9 @@ export default function RootLayout() {
       {/* The app's cream behind every screen, so opening and closing modals never flashes white. */}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: BACKGROUND } }}>
         <Stack.Screen name="(tabs)" />
+        {/* Opening a pack takes over the screen: no tabs, and no swiping it away mid-pack. */}
+        <Stack.Screen name="open-pack" options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }} />
+        <Stack.Screen name="combined/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="card/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="odds" options={{ presentation: 'modal' }} />
         <Stack.Screen name="goals" options={{ presentation: 'modal' }} />

@@ -146,10 +146,13 @@ export function PenScene({ width, height, areas, open, scrollX, items, pigs, pig
       }
       const { image, motion } = pigs[entry.index];
       // The same moves the old per-pig views made: a hop, a head shake, facing
-      // the way it walks, and a waddle while walking (more with the zoomies).
+      // the way it walks, and a waddle while walking. Popcorning, it twists
+      // up into each hop instead.
       const x = motion.x.get() + motion.shake.get() * pigW * 0.06;
       const y = motion.y.get() - motion.hop.get() * pigH * 0.45;
-      const tilt = motion.walking.get() * (motion.waddle.get() - 0.5) * (7 + motion.zoom.get() * 9);
+      const popping = motion.popcorn.get();
+      const waddle = motion.walking.get() * (motion.waddle.get() - 0.5) * 7 * (1 - popping);
+      const tilt = waddle - popping * motion.hop.get() * 22;
       canvas.save();
       canvas.translate(x + pigW / 2, y + pigH / 2);
       canvas.scale(motion.facing.get(), 1);

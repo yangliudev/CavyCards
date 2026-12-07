@@ -61,7 +61,7 @@ describe('progress and claiming', () => {
     expect(goalDone(done, rules, 'pet')).toBe(true);
     expect(claimGoal(goals, rules, 'pet', at(4))).toBeNull();
     const claimed = claimGoal(done, rules, 'pet', at(4));
-    expect(claimed?.treats).toBe(5);
+    expect(claimed?.coins).toBe(5);
     expect(claimGoal(claimed!.goals, rules, 'pet', at(4))).toBeNull();
   });
 
@@ -74,7 +74,7 @@ describe('progress and claiming', () => {
     for (const kind of g.kinds) g = claimGoal(g, rules, kind, at(4))!.goals;
     expect(claimableCount(g, rules, at(4))).toBe(1);
     const bonus = claimBonus(g, rules, at(4));
-    expect(bonus?.treats).toBe(5);
+    expect(bonus?.coins).toBe(5);
     expect(claimBonus(bonus!.goals, rules, at(4))).toBeNull();
     expect(claimableCount(bonus!.goals, rules, at(4))).toBe(0);
   });

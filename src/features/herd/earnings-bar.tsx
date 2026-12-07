@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
 
+import { Coin } from '@/features/coins/coin';
 import { feel } from '@/features/feel/haptics';
 import { Font } from '@/features/fonts/fonts';
 import { useNow } from '@/features/time/use-now';
@@ -21,7 +22,7 @@ function formatRate(rate: number): string {
 }
 
 /**
- * The treats the herd has earned, filling up toward what the pen holds, and
+ * The coins the herd has earned, filling up toward what the pen holds, and
  * a button to collect them. Ticks every second on its own, so the rest of the
  * herd screen doesn't re-render with it. `compact` is a small pill for over
  * the fullscreen pen.
@@ -54,10 +55,10 @@ export function EarningsBar({ compact = false }: { compact?: boolean }) {
 
   const detail =
     herd.length === 0
-      ? 'Your herd earns treats on its own.'
+      ? 'Your herd earns coins on its own.'
       : full
         ? 'Full! Collect to keep earning.'
-        : `${formatRate(rate)} treats an hour · comfort ${comfort} (+${Math.round(comfort * rules.earning.perComfort * 100)}%)`;
+        : `${formatRate(rate)} coins an hour · comfort ${comfort} (+${Math.round(comfort * rules.earning.perComfort * 100)}%)`;
 
   const collectButton = (
     <Pressable
@@ -65,7 +66,7 @@ export function EarningsBar({ compact = false }: { compact?: boolean }) {
       onPress={onCollect}
       disabled={whole < 1}
       accessibilityRole="button"
-      accessibilityLabel={`Collect ${whole} treats`}>
+      accessibilityLabel={`Collect ${whole} coins`}>
       <Text style={[styles.collectText, compact && styles.collectTextCompact]}>Collect</Text>
     </Pressable>
   );
@@ -76,17 +77,23 @@ export function EarningsBar({ compact = false }: { compact?: boolean }) {
       exiting={FadeOutUp.duration(400)}
       style={[styles.plus, compact && styles.plusCompact]}
       pointerEvents="none">
-      <Text style={styles.plusText}>+{plus.amount} 🥕</Text>
+      <View style={styles.row}>
+        <Text style={styles.plusText}>+{plus.amount}</Text>
+        <Coin size={16} />
+      </View>
     </Animated.View>
   );
 
   if (compact) {
     return (
       <View style={styles.pill}>
-        <Text style={styles.pillText} accessibilityLabel={`${whole} treats waiting, the pen holds ${Math.floor(capacity)}`}>
-          🧺 {whole}
-          <Text style={styles.of}> / {Math.floor(capacity)}</Text>
-        </Text>
+        <View style={styles.row} accessibilityLabel={`${whole} coins waiting, the pen holds ${Math.floor(capacity)}`}>
+          <Coin size={16} />
+          <Text style={styles.pillText}>
+            {whole}
+            <Text style={styles.of}> / {Math.floor(capacity)}</Text>
+          </Text>
+        </View>
         <View style={styles.pillTrack}>
           <View style={[styles.fill, full && styles.fillFull, { width: `${share * 100}%` }]} />
         </View>
@@ -99,10 +106,13 @@ export function EarningsBar({ compact = false }: { compact?: boolean }) {
   return (
     <View style={styles.bar}>
       <View style={styles.body}>
-        <Text style={styles.amount} accessibilityLabel={`${whole} treats waiting, the pen holds ${Math.floor(capacity)}`}>
-          🧺 {whole}
-          <Text style={styles.of}> / {Math.floor(capacity)} treats waiting</Text>
-        </Text>
+        <View style={styles.row} accessibilityLabel={`${whole} coins waiting, the pen holds ${Math.floor(capacity)}`}>
+          <Coin size={18} />
+          <Text style={styles.amount}>
+            {whole}
+            <Text style={styles.of}> / {Math.floor(capacity)} coins waiting</Text>
+          </Text>
+        </View>
         <View style={styles.track}>
           <View style={[styles.fill, full && styles.fillFull, { width: `${share * 100}%` }]} />
         </View>
@@ -128,6 +138,7 @@ const styles = StyleSheet.create({
     borderColor: '#efdfcd',
   },
   body: { flex: 1, gap: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   amount: { color: BROWN, fontSize: 17, fontFamily: Font.bold, fontVariant: ['tabular-nums'] },
   of: { color: MUTED, fontSize: 13, fontFamily: Font.medium },
   track: { height: 7, borderRadius: 4, backgroundColor: '#efdfcd', overflow: 'hidden' },

@@ -47,7 +47,7 @@ This set's pack is peach, cream and mint. Its label reads "CAVY CARDS" and "MEET
 
 ## Full-art cards: guinea pig behaviors
 
-Each full-art card is named for a real guinea pig behavior and drawn doing it, with small effects around it. These are the moments players also see in the herd (popcorning, zoomies, wheeking).
+Each full-art card is named for a real guinea pig behavior and drawn doing it, with small effects around it. These are the moments players also see in the herd (popcorning and wheeking).
 
 | No. | Card | Behavior | How it's drawn |
 |---|---|---|---|
@@ -73,6 +73,10 @@ Each full-art card is named for a real guinea pig behavior and drawn doing it, w
 
 **Comfort:** an item's rarity sets how much comfort it adds to the pen (+1, +2, +4 or +7 for these rarities). Each point makes the herd earn, and hold, 4% more.
 
+**Pen basics (2026-12-07):** so filling the pen isn't only about the rarest items, 13 items count as one of four basics: hay, water, food or a hideout. An area with all four counts its comfort twice. The cheapest full set is four commons (Hay Pile, Water Bottle, Carrots, Cardboard Box), and Water Bottle is the only water, so even a pen of rare items wants one. The table below lists each item's basic.
+
+**Combining (2026-12-07):** 3 spare items of one rarity combine into a random item one rarity up, so spare commons still lead somewhere. In this set that's ●→●● (6 items), ●●→●●● (4) and ●●●→●●●● (2).
+
 ## The pen's areas
 
 The pen has three areas, each with room for 6 guinea pigs and 6 items:
@@ -88,8 +92,8 @@ The pen has three areas, each with room for 6 guinea pigs and 6 items:
 Simulated with the game's own draw code and today's placeholder odds, guarantees and lucky packs (`src/game/rules.ts`): 300 runs for packs only, 40 for each breeding variant. Days count the 2 packs a new player starts with.
 
 The two pack rates:
-- **4 a day:** the 2 free packs plus 2 bought with herd treats.
-- **6 a day:** a keen player, adding daily goals and more herd treats.
+- **4 a day:** the 2 free packs plus 2 bought with herd coins.
+- **6 a day:** a keen player, adding daily goals and more herd coins.
 
 **Days to finish all 100 cards, at 4 packs a day:**
 
@@ -231,25 +235,25 @@ Card numbers and rarity for each combination. Empty cells are combinations this 
 
 ## Every item
 
-| No. | Name | Use | Rarity | Finish | Comfort |
-|---|---|---|---|---|---|
-| 081 | Hay Pile | Bedding | ●○○○○ | Plain | +1 |
-| 082 | Pellet Bowl | Food | ●○○○○ | Plain | +1 |
-| 083 | Carrots | Food | ●○○○○ | Plain | +1 |
-| 084 | Water Bottle | Drink | ●○○○○ | Plain | +1 |
-| 085 | Cardboard Box | Hideout | ●○○○○ | Plain | +1 |
-| 086 | Paper Balls | Toy | ●○○○○ | Plain | +1 |
-| 087 | Chew Sticks | Toy | ●○○○○ | Plain | +1 |
-| 088 | Cucumber | Food | ●○○○○ | Plain | +1 |
-| 089 | Peaflakes | Treat | ●●○○○ | Plain | +2 |
-| 090 | Dandelions | Treat | ●●○○○ | Plain | +2 |
-| 091 | Willow Ball | Toy | ●●○○○ | Plain | +2 |
-| 092 | Hay Rack | Feeder | ●●○○○ | Plain | +2 |
-| 093 | Wooden Bridge | Furniture | ●●○○○ | Plain | +2 |
-| 094 | Fleece Blanket | Bedding | ●●○○○ | Plain | +2 |
-| 095 | Hidey House | Hideout | ●●●○○ | Gold frame | +4 |
-| 096 | Fleece Tunnel | Hideout | ●●●○○ | Gold frame | +4 |
-| 097 | Cuddle Cup | Bed | ●●●○○ | Gold frame | +4 |
-| 098 | Herb Garden | Food | ●●●○○ | Gold frame | +4 |
-| 099 | Hammock | Bed | ●●●●○ | Holo | +7 |
-| 100 | Cardboard Castle | Hideout | ●●●●○ | Holo | +7 |
+| No. | Name | Use | Rarity | Finish | Comfort | Basic |
+|---|---|---|---|---|---|---|
+| 081 | Hay Pile | Bedding | ●○○○○ | Plain | +1 | Hay |
+| 082 | Pellet Bowl | Food | ●○○○○ | Plain | +1 | Food |
+| 083 | Carrots | Food | ●○○○○ | Plain | +1 | Food |
+| 084 | Water Bottle | Drink | ●○○○○ | Plain | +1 | Water |
+| 085 | Cardboard Box | Hideout | ●○○○○ | Plain | +1 | Hideout |
+| 086 | Paper Balls | Toy | ●○○○○ | Plain | +1 | – |
+| 087 | Chew Sticks | Toy | ●○○○○ | Plain | +1 | – |
+| 088 | Cucumber | Food | ●○○○○ | Plain | +1 | Food |
+| 089 | Peaflakes | Treat | ●●○○○ | Plain | +2 | Food |
+| 090 | Dandelions | Treat | ●●○○○ | Plain | +2 | Food |
+| 091 | Willow Ball | Toy | ●●○○○ | Plain | +2 | – |
+| 092 | Hay Rack | Feeder | ●●○○○ | Plain | +2 | Hay |
+| 093 | Wooden Bridge | Furniture | ●●○○○ | Plain | +2 | – |
+| 094 | Fleece Blanket | Bedding | ●●○○○ | Plain | +2 | – |
+| 095 | Hidey House | Hideout | ●●●○○ | Gold frame | +4 | Hideout |
+| 096 | Fleece Tunnel | Hideout | ●●●○○ | Gold frame | +4 | Hideout |
+| 097 | Cuddle Cup | Bed | ●●●○○ | Gold frame | +4 | – |
+| 098 | Herb Garden | Food | ●●●○○ | Gold frame | +4 | Food |
+| 099 | Hammock | Bed | ●●●●○ | Holo | +7 | – |
+| 100 | Cardboard Castle | Hideout | ●●●●○ | Holo | +7 | Hideout |

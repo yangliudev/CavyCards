@@ -1,15 +1,7 @@
-import { useIsFocused } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
-
-import { PackOpeningScreen } from '@/features/pack-opening/pack-opening-screen';
+import { PacksHome } from '@/features/pack-opening/packs-home';
 
 export default function PacksTab() {
-  // Native tabs keep every tab mounted, and the pack screen animates every
-  // frame (clock, tilt sensors, frame meter). Mount it only while it shows.
-  const focused = useIsFocused();
-  return focused ? <PackOpeningScreen /> : <View style={styles.idle} />;
+  // No Skia canvas here (the pack is a still picture), so the tab stays
+  // mounted like Binder and Breed, and switching to it is instant.
+  return <PacksHome />;
 }
-
-const styles = StyleSheet.create({
-  idle: { flex: 1, backgroundColor: '#fdf3e7' },
-});

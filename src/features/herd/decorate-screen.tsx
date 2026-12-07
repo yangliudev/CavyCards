@@ -11,9 +11,11 @@ import { feel } from '@/features/feel/haptics';
 import { Font } from '@/features/fonts/fonts';
 import { itemIn, itemsOf } from '@/game/card-set';
 import { copiesOf } from '@/game/collection';
-import { comfortOf, freeCopies, penComfort } from '@/game/herd';
+import { areaBasics, basicOf, freeCopies, PEN_BASICS, penComfort, type Pen } from '@/game/herd';
 import { GAME_RULES } from '@/game/rules';
 import { useGameStore } from '@/game/store';
+
+import { BASIC_ICON, BASIC_NAME } from './basics';
 
 const COLUMNS = 3;
 const GAP = 10;
@@ -27,6 +29,10 @@ const ACCENT = '#c0603f';
 /**
  * Pick an item card for one of the pen's spots, or leave it empty. Each copy
  * of an item fills one spot, so items already placed elsewhere show what's left.
+ *
+ * Each item shows the comfort it would add in this spot, basics bonus and
+ * all, and the items that would add the most come first. So an item that
+ * completes the area's basics rises to the top even if it's common.
  */
 export function DecorateScreen({ spot }: { spot: number }) {
   const insets = useSafeAreaInsets();
@@ -38,10 +44,20 @@ export function DecorateScreen({ spot }: { spot: number }) {
   const cardW = Math.min(MAX_CARD_WIDTH, (width - PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
   const fonts = useCardFonts(cardW);
   const current = pen[spot] ? itemIn(set, pen[spot]) : undefined;
+  const comfort = penComfort(pen, set, rules);
+  const area = Math.floor(spot / rules.areas.spots);
+  const has = areaBasics(pen, area, set, rules);
+  const missing = PEN_BASICS.filter((basic) => !has.includes(basic));
+  // The comfort the pen would gain (or lose) with this item here instead.
+  const gainOf = (card: ItemCard) => {
+    const withIt: Pen = pen.map((id, i) => (i === spot ? card.id : id));
+    return penComfort(withIt, set, rules) - comfort;
+  };
   const owned = itemsOf(set)
     .filter((card) => copiesOf(collection, card.id) > 0)
-    .sort((a, b) => b.rarity - a.rarity || a.number - b.number);
-  const comfort = penComfort(pen, set, rules);
+    .map((card) => ({ card, gain: gainOf(card) }))
+    .sort((a, b) => b.gain - a.gain || b.card.rarity - a.card.rarity || a.card.number - b.card.number)
+    .map(({ card }) => card);
 
   const place = (card: ItemCard | null) => {
     if (!useGameStore.getState().decorate(spot, card?.id ?? null)) {
@@ -68,10 +84,12 @@ export function DecorateScreen({ spot }: { spot: number }) {
             renderOverlay={(card) => {
               const free = freeCopies(pen, collection, card.id, spot);
               const here = current?.id === card.id;
+              const gain = here ? 0 : gainOf(card);
+              const basic = basicOf(card);
               return (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${card.name}, adds ${comfortOf(card, rules)} comfort${free < 1 ? ', all placed' : ''}`}
+                  accessibilityLabel={`${card.name}, ${here ? 'here now' : `${gain >= 0 ? 'adds' : 'loses'} ${Math.abs(gain)} comfort`}${basic ? `, counts as ${BASIC_NAME[basic]}` : ''}${free < 1 ? ', all placed' : ''}`}
                   disabled={free < 1 || here}
                   onPress={() => place(card)}
                   style={({ pressed }) => [
@@ -81,9 +99,19 @@ export function DecorateScreen({ spot }: { spot: number }) {
                     free < 1 && styles.dimmed,
                     pressed && styles.pressed,
                   ]}>
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>+{comfortOf(card, rules)} comfort</Text>
-                  </View>
+                  {!here && (
+                    <View style={[styles.badge, gain < 0 && styles.badgeLoss]}>
+                      <Text style={styles.badgeText}>
+                        {gain >= 0 ? '+' : '−'}
+                        {Math.abs(gain)} comfort
+                      </Text>
+                    </View>
+                  )}
+                  {basic && (
+                    <View style={styles.basicTag}>
+                      <Text style={styles.basicTagText}>{BASIC_ICON[basic]}</Text>
+                    </View>
+                  )}
                   <Text style={styles.left}>{here ? 'Here now' : free < 1 ? 'All placed' : `${free} free`}</Text>
                 </Pressable>
               );
@@ -95,8 +123,24 @@ export function DecorateScreen({ spot }: { spot: number }) {
           <View style={styles.header}>
             <Text style={styles.title}>Decorate</Text>
             <Text style={styles.lead}>
-              Pick an item for this spot. Comfier pens earn more: your pen has {comfort} comfort, so your herd earns{' '}
-              {Math.round(comfort * rules.earning.perComfort * 100)}% more.
+              Every area wants the four basics a guinea pig needs: hay, water, food and a hideout. With all four, its
+              items&apos; comfort counts {rules.earning.basicsBonus === 2 ? 'double' : `${rules.earning.basicsBonus} times`}.
+              Your pen has {comfort} comfort, so your herd earns {Math.round(comfort * rules.earning.perComfort * 100)}% more.
+            </Text>
+            <View style={styles.basics}>
+              {PEN_BASICS.map((basic) => (
+                <View key={basic} style={[styles.basic, has.includes(basic) && styles.basicHas]}>
+                  <Text style={styles.basicIcon}>{BASIC_ICON[basic]}</Text>
+                  <Text style={[styles.basicText, has.includes(basic) && styles.basicTextHas]}>
+                    {has.includes(basic) ? '✓' : BASIC_NAME[basic]}
+                  </Text>
+                </View>
+              ))}
+            </View>
+            <Text style={styles.areaNote}>
+              {missing.length === 0
+                ? `Area ${area + 1} has every basic: double comfort!`
+                : `Area ${area + 1} still needs ${missing.map((b) => BASIC_NAME[b]).join(', ')}.`}
             </Text>
             {current && (
               <Pressable style={styles.clear} onPress={() => place(null)} accessibilityRole="button">
@@ -150,7 +194,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
+  badgeLoss: { backgroundColor: '#a5917f' },
   badgeText: { color: 'white', fontSize: 11, fontFamily: Font.bold },
+  basicTag: {
+    position: 'absolute',
+    top: 30,
+    right: 6,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.92)',
+  },
+  basicTagText: { fontSize: 14 },
+  basics: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  basic: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#d8b994',
+  },
+  basicHas: { borderStyle: 'solid', borderColor: '#7cbf6a', backgroundColor: '#f1faec' },
+  basicIcon: { fontSize: 15 },
+  basicText: { color: MUTED, fontSize: 13, fontFamily: Font.semibold },
+  basicTextHas: { color: '#4f9a3f' },
+  areaNote: { color: BROWN, fontSize: 13, fontFamily: Font.semibold },
   left: {
     position: 'absolute',
     bottom: 6,

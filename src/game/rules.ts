@@ -1,11 +1,12 @@
 import type { BreedingRules } from './breeding';
 import type { CardSet } from './card-set';
+import type { CoinRules } from './coins';
+import type { CombineRules } from './combine';
 import type { PackRules, RarityWeights } from './draw-pack';
 import type { GoalRules } from './goals';
 import type { HerdRules } from './herd';
 import type { PackTimerRules } from './pack-timer';
 import { MEET_THE_HERD } from './sets/meet-the-herd';
-import type { TreatRules } from './treats';
 
 /*
  * Every tunable number in the game, in one place.
@@ -43,15 +44,16 @@ export const PACK_SIZE = PACK_RULES.slots.length;
 /** A free pack every 12 hours; up to 2 wait while the player is away. New players start with 2. */
 export const PACK_TIMER_RULES: PackTimerRules = { intervalMs: 12 * HOUR, maxStored: 2 };
 
-/** Extra packs cost 10 treats, earned by the herd and daily goals. */
-export const TREAT_RULES: TreatRules = { packPrice: 10, starting: 0 };
+/** Extra packs cost 10 coins, earned by the herd and daily goals. */
+export const COIN_RULES: CoinRules = { packPrice: 10, starting: 0 };
 
 /**
- * The herd earns on its own: per guinea pig an hour, 0.15 treats for a
+ * The herd earns on its own: per guinea pig an hour, 0.15 coins for a
  * common up to 0.6 for a full art. Each point of comfort in the pen adds 4%
- * (an item adds 1, 2, 4, 7 or 10 comfort by rarity). Treats wait in the pen
- * for up to 8 hours' worth, so six commons in a bare pen fill it with about
- * 7 treats, and a rare herd in a comfy pen with over 20.
+ * (an item adds 1, 2, 4, 7 or 10 comfort by rarity, and an area with every
+ * basic, hay, water, food and a hideout, counts its items' comfort twice).
+ * Coins wait in the pen for up to 8 hours' worth, so six commons in a bare
+ * pen fill it with about 7 coins, and a rare herd in a comfy pen with over 20.
  *
  * The pen has 3 areas, each with room for 6 guinea pigs and 6 items. The
  * first is open from the start, the second once the player has found 25
@@ -62,8 +64,8 @@ export const TREAT_RULES: TreatRules = { packPrice: 10, starting: 0 };
  *
  * Each guinea pig wants a veggie or pets
  * every 20–40 minutes; giving it makes it happy for 2 more hours (3 for
- * catching zoomies, 8 at most), and happy guinea pigs earn and grow half as
- * fast again. Someone gets the zoomies every 4–10 minutes while the herd is
+ * catching it popcorning, 8 at most), and happy guinea pigs earn and grow
+ * half as fast again. Someone popcorns every 4–10 minutes while the herd is
  * on screen.
  *
  * Evolving takes a day in the herd for a common, two for ●●○○○, four for
@@ -73,18 +75,19 @@ export const HERD_RULES: HerdRules = {
   areas: { pigs: 6, spots: 6, openAt: [0, 25, 50] },
   needIntervalMs: [20 * MINUTE, 40 * MINUTE],
   petsChance: 0.4,
-  happy: { perNeedMs: 2 * HOUR, perZoomiesMs: 3 * HOUR, maxMs: 8 * HOUR, boost: 0.5 },
-  zoomies: { everyMs: [4 * MINUTE, 10 * MINUTE], lastsMs: 8000 },
+  happy: { perNeedMs: 2 * HOUR, perPopcornMs: 3 * HOUR, maxMs: 8 * HOUR, boost: 0.5 },
+  popcorn: { everyMs: [4 * MINUTE, 10 * MINUTE], lastsMs: 8000 },
   earning: {
     perHour: { 1: 0.15, 2: 0.2, 3: 0.3, 4: 0.4, 5: 0.6 },
     comfort: { 1: 1, 2: 2, 3: 4, 4: 7, 5: 10 },
+    basicsBonus: 2,
     perComfort: 0.04,
     storeMs: 8 * HOUR,
   },
   growMs: { 1: 24 * HOUR, 2: 48 * HOUR, 3: 96 * HOUR, 4: 168 * HOUR },
 };
 
-/** Three goals a day, 5 treats each and 5 more for all three. */
+/** Three goals a day, 5 coins each and 5 more for all three. */
 export const GOAL_RULES: GoalRules = {
   perDay: 3,
   reward: 5,
@@ -92,7 +95,7 @@ export const GOAL_RULES: GoalRules = {
   pool: [
     { kind: 'feed', target: 3 },
     { kind: 'pet', target: 3 },
-    { kind: 'zoomies', target: 1 },
+    { kind: 'popcorn', target: 1 },
     { kind: 'collect', target: 2 },
     { kind: 'open', target: 2 },
     { kind: 'newCard', target: 1 },
@@ -112,12 +115,16 @@ export const BREEDING_RULES: BreedingRules = {
   newTraitWeight: 0.1,
 };
 
+/** Three spare items of one rarity combine into a random item one rarity up. */
+export const COMBINE_RULES: CombineRules = { copies: 3 };
+
 export interface GameRules {
   set: CardSet;
   pack: PackRules;
   timer: PackTimerRules;
   breeding: BreedingRules;
-  treats: TreatRules;
+  coins: CoinRules;
+  combine: CombineRules;
   herd: HerdRules;
   goals: GoalRules;
 }
@@ -127,7 +134,8 @@ export const GAME_RULES: GameRules = {
   pack: PACK_RULES,
   timer: PACK_TIMER_RULES,
   breeding: BREEDING_RULES,
-  treats: TREAT_RULES,
+  coins: COIN_RULES,
+  combine: COMBINE_RULES,
   herd: HERD_RULES,
   goals: GOAL_RULES,
 };

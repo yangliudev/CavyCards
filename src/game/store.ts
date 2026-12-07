@@ -6,9 +6,10 @@ import {
   addToHerd,
   breed,
   careFor,
-  catchZoomies,
+  catchPopcorn,
   claim,
   collect,
+  combineItems,
   decorate,
   evolve,
   fastForward,
@@ -20,10 +21,13 @@ import {
   settle,
   type Baby,
   type Care,
+  type Combined,
   type Evolved,
   type GameState,
   type OpenedPack,
 } from './game-state';
+import type { Rarity } from '@/features/cards/types';
+
 import type { GoalKind } from './goals';
 import type { Need } from './herd';
 import { GAME_RULES } from './rules';
@@ -31,15 +35,15 @@ import { GAME_RULES } from './rules';
 const HOUR = 60 * 60 * 1000;
 
 interface GameStore extends GameState {
-  /** Opens a free pack if one is ready, otherwise buys one with treats. Returns its cards to reveal, or null. */
+  /** Opens a free pack if one is ready, otherwise buys one with coins. Returns its cards to reveal, or null. */
   openPack: () => OpenedPack | null;
   /** Pairs two guinea pigs if the player has the spares, and returns the baby, or null. */
   breed: (parentIds: readonly [string, string]) => Baby | null;
   /** Offers a guinea pig a veggie or pets. Null if it wanted nothing. */
   careFor: (cardId: string, given: Need) => Care | null;
-  /** Catches a guinea pig doing zoomies. False if it isn't zooming. */
-  catchZoomies: (cardId: string) => boolean;
-  /** Collects the herd's whole treats and returns how many, or null if there isn't one yet. */
+  /** Catches a guinea pig popcorning. False if it isn't popcorning. */
+  catchPopcorn: (cardId: string) => boolean;
+  /** Collects the herd's whole coins and returns how many, or null if there isn't one yet. */
   collect: () => number | null;
   /** Moves a guinea pig into the herd. False if it can't go in. */
   addToHerd: (cardId: string) => boolean;
@@ -49,18 +53,20 @@ interface GameStore extends GameState {
   decorate: (spot: number, cardId: string | null) => boolean;
   /** Evolves a grown guinea pig and returns what it became, or null. */
   evolve: (cardId: string) => Evolved | null;
-  /** Claims a finished goal (or 'bonus') and returns the treats, or null. */
+  /** Claims a finished goal (or 'bonus') and returns the coins, or null. */
   claim: (kind: GoalKind | 'bonus') => number | null;
-  /** Brings needs and goals up to now; with `pen`, zoomies too. */
+  /** Combines spare items of one rarity into a rarer item and returns it, or null. */
+  combineItems: (rarity: Rarity) => Combined | null;
+  /** Brings needs and goals up to now; with `pen`, popcorn too. */
   settle: (pen?: boolean) => void;
   /** Testing aid: fills the free-pack timer. */
   refillPacks: () => void;
-  /** Testing aid: adds 50 treats. */
-  addTreats: () => void;
+  /** Testing aid: adds 50 coins. */
+  addCoins: () => void;
   /** Testing aid: every content guinea pig wants something now. */
   rushHerd: () => void;
-  /** Testing aid: someone gets the zoomies now. */
-  rushZoomies: () => void;
+  /** Testing aid: someone popcorns now. */
+  rushPopcorn: () => void;
   /** Testing aid: the herd earns and grows 12 hours' worth. */
   rushGrowth: () => void;
   /** Testing aid: starts over with an empty collection. */
@@ -96,29 +102,30 @@ export const useGameStore = create<GameStore>()(
         openPack: () => apply((s, now) => openPack(s, GAME_RULES, now, Math.random))?.pack ?? null,
         breed: (parentIds) => apply((s, now) => breed(s, GAME_RULES, parentIds, now, Math.random))?.baby ?? null,
         careFor: (cardId, given) => apply((s, now) => careFor(s, GAME_RULES, cardId, given, now, Math.random))?.care ?? null,
-        catchZoomies: (cardId) => apply((s, now) => catchZoomies(s, GAME_RULES, cardId, now, Math.random)) !== null,
-        collect: () => apply((s, now) => collect(s, GAME_RULES, now, Math.random))?.treats ?? null,
+        catchPopcorn: (cardId) => apply((s, now) => catchPopcorn(s, GAME_RULES, cardId, now, Math.random)) !== null,
+        collect: () => apply((s, now) => collect(s, GAME_RULES, now, Math.random))?.coins ?? null,
         addToHerd: (cardId) => apply((s, now) => addToHerd(s, GAME_RULES, cardId, now)) !== null,
         removeFromHerd: (cardId) => {
           apply((s, now) => removeFromHerd(s, GAME_RULES, cardId, now));
         },
         decorate: (spot, cardId) => apply((s, now) => decorate(s, GAME_RULES, spot, cardId, now)) !== null,
         evolve: (cardId) => apply((s, now) => evolve(s, GAME_RULES, cardId, now, Math.random))?.evolved ?? null,
-        claim: (kind) => apply((s, now) => claim(s, GAME_RULES, kind, now))?.treats ?? null,
+        claim: (kind) => apply((s, now) => claim(s, GAME_RULES, kind, now))?.coins ?? null,
+        combineItems: (rarity) => apply((s, now) => combineItems(s, GAME_RULES, rarity, now, Math.random))?.combined ?? null,
         settle: (pen = false) => {
           const state = get();
           const next = settle(state, GAME_RULES, Date.now(), Math.random, pen);
-          if (next !== state) set({ herd: next.herd, zoomies: next.zoomies, goals: next.goals });
+          if (next !== state) set({ herd: next.herd, popcorn: next.popcorn, goals: next.goals });
         },
         refillPacks: () => set({ packTimer: { stored: GAME_RULES.timer.maxStored, since: Date.now() } }),
-        addTreats: () => set((s) => ({ treats: s.treats + 50 })),
+        addCoins: () => set((s) => ({ coins: s.coins + 50 })),
         rushHerd: () => {
           const now = Date.now();
           set((s) => ({ herd: s.herd.map((pig) => (pig.need ? pig : { ...pig, needAt: now })) }));
           get().settle(true);
         },
-        rushZoomies: () => {
-          set({ zoomies: { current: null, nextAt: Date.now() } });
+        rushPopcorn: () => {
+          set({ popcorn: { current: null, nextAt: Date.now() } });
           get().settle(true);
         },
         rushGrowth: () => {
@@ -138,11 +145,11 @@ export const useGameStore = create<GameStore>()(
         packTimer: s.packTimer,
         packsSince: s.packsSince,
         packsOpened: s.packsOpened,
-        treats: s.treats,
+        coins: s.coins,
         herd: s.herd,
         pen: s.pen,
         earnings: s.earnings,
-        zoomies: s.zoomies,
+        popcorn: s.popcorn,
         goals: s.goals,
       }),
     },

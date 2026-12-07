@@ -1,12 +1,12 @@
 import { type Rng } from './random';
-import { dayKey } from './treats';
+import { dayKey } from './coins';
 
 /*
- * Daily goals: a few small things to do each day, each paying treats when
+ * Daily goals: a few small things to do each day, each paying coins when
  * claimed, plus a bonus for claiming them all. They change at local midnight.
  */
 
-export type GoalKind = 'feed' | 'pet' | 'zoomies' | 'collect' | 'open' | 'newCard' | 'breed';
+export type GoalKind = 'feed' | 'pet' | 'popcorn' | 'collect' | 'open' | 'newCard' | 'breed';
 
 export interface GoalDef {
   kind: GoalKind;
@@ -16,9 +16,9 @@ export interface GoalDef {
 
 export interface GoalRules {
   perDay: number;
-  /** Treats for claiming one goal. */
+  /** Coins for claiming one goal. */
   reward: number;
-  /** Extra treats for claiming all of the day's goals. */
+  /** Extra coins for claiming all of the day's goals. */
   bonus: number;
   /** What a day's goals are picked from. */
   pool: readonly GoalDef[];
@@ -82,20 +82,20 @@ function bonusReady(goals: DailyGoals): boolean {
   return goals.kinds.length > 0 && goals.claimed.length === goals.kinds.length && !goals.bonusClaimed;
 }
 
-/** Claims a finished goal's treats. Returns null if it isn't today's, isn't finished or was claimed. */
+/** Claims a finished goal's coins. Returns null if it isn't today's, isn't finished or was claimed. */
 export function claimGoal(
   goals: DailyGoals,
   rules: GoalRules,
   kind: GoalKind,
   now: number,
-): { goals: DailyGoals; treats: number } | null {
+): { goals: DailyGoals; coins: number } | null {
   if (goals.day !== dayKey(now) || !goals.kinds.includes(kind)) return null;
   if (!goalDone(goals, rules, kind) || goals.claimed.includes(kind)) return null;
-  return { goals: { ...goals, claimed: [...goals.claimed, kind] }, treats: rules.reward };
+  return { goals: { ...goals, claimed: [...goals.claimed, kind] }, coins: rules.reward };
 }
 
 /** Claims the bonus for claiming every goal today. Returns null if it isn't ready. */
-export function claimBonus(goals: DailyGoals, rules: GoalRules, now: number): { goals: DailyGoals; treats: number } | null {
+export function claimBonus(goals: DailyGoals, rules: GoalRules, now: number): { goals: DailyGoals; coins: number } | null {
   if (goals.day !== dayKey(now) || !bonusReady(goals)) return null;
-  return { goals: { ...goals, bonusClaimed: true }, treats: rules.bonus };
+  return { goals: { ...goals, bonusClaimed: true }, coins: rules.bonus };
 }

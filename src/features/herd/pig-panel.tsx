@@ -121,7 +121,7 @@ export function PigPanel({ cardId, now, onClose }: PigPanelProps) {
             {rarityPips(card.rarity)} · {mood}
           </Text>
           <Text style={styles.detail}>
-            Earns {rate.toFixed(2)} treats an hour{happy ? `, ${(rate * (1 + rules.happy.boost)).toFixed(2)} while happy` : ''}
+            Earns {rate.toFixed(2)} coins an hour{happy ? `, ${(rate * (1 + rules.happy.boost)).toFixed(2)} while happy` : ''}
           </Text>
           {canGrow && needed !== null ? (
             <>

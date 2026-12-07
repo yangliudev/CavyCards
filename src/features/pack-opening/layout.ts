@@ -24,12 +24,20 @@ export interface PackLayout {
   spreadXs: number[];
   spreadYs: number[];
   spreadScale: number;
+  /** A card brought up to look at: centered between the top bar and its details below. */
+  lookY: number;
+  /** Its size, as a scale of the stage card. */
+  lookScale: number;
 }
 
 /** Space reserved above the tray for the stats pill. */
 const TOP_BAR = 48;
 /** Space reserved at the bottom for the hint, the test toggles and the save buttons. */
 const BOTTOM_BAR = 168;
+/** Space reserved at the bottom for a looked-at card's details panel and the test toggles. */
+const LOOK_INFO = 228;
+/** The most a looked-at card is enlarged. */
+const MAX_LOOK_SCALE = 1.3;
 const MARGIN = 12;
 const TRAY_GAP = 8;
 const SPREAD_GAP = 12;
@@ -55,6 +63,10 @@ export function computeLayout(width: number, height: number, insetTop: number, i
   const colStep = spreadW + SPREAD_GAP;
   const cx = width / 2;
 
+  const lookTop = top + 8;
+  const lookH = Math.max(height - insetBottom - LOOK_INFO - lookTop, 200);
+  const lookScale = Math.min(MAX_LOOK_SCALE, (width * 0.82) / cardW, (lookH - 8) / cardH);
+
   return {
     width,
     height,
@@ -70,5 +82,7 @@ export function computeLayout(width: number, height: number, insetTop: number, i
     spreadXs: [cx - colStep, cx, cx + colStep, cx - colStep / 2, cx + colStep / 2],
     spreadYs: [row1Y, row1Y, row1Y, row2Y, row2Y],
     spreadScale: spreadW / cardW,
+    lookY: lookTop + lookH / 2,
+    lookScale,
   };
 }

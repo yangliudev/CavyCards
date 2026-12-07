@@ -1,10 +1,11 @@
-import { Canvas, Circle, Fill, Group, LinearGradient, RadialGradient, useClock, vec } from '@shopify/react-native-skia';
-import { router } from 'expo-router';
+import { Canvas, Circle, Fill, Group, LinearGradient, RadialGradient, Rect, useClock, vec } from '@shopify/react-native-skia';
+import { router, usePreventRemove } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
+  FadeIn,
   useAnimatedReaction,
   useDerivedValue,
   useSharedValue,
@@ -18,16 +19,17 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { foilStrength, useCardFonts } from '@/features/cards/card-face';
 import type { Tilt } from '@/features/cards/card-view';
+import { CardInfo } from '@/features/cards/card-info';
 import type { CardDef } from '@/features/cards/types';
 import { useCardArt } from '@/features/cards/use-card-art';
 import { useDeviceTilt } from '@/features/cards/use-device-tilt';
+import { CoinAmount } from '@/features/coins/coin';
+import { CoinsPill } from '@/features/coins/coins-pill';
 import { TestChip, TestRow, TestTools } from '@/features/dev/test-tools';
 import { feel } from '@/features/feel/haptics';
 import { Font } from '@/features/fonts/fonts';
-import { GoalsPill } from '@/features/goals/goals-pill';
 import { Countdown } from '@/features/time/countdown';
-import { TreatsPill } from '@/features/treats/treats-pill';
-import { progressInSet } from '@/game/collection';
+import { copiesOf } from '@/game/collection';
 import type { OpenedPack } from '@/game/game-state';
 import { GAME_RULES, PACK_SIZE } from '@/game/rules';
 import { useGameStore } from '@/game/store';
@@ -37,11 +39,14 @@ import { BURST_MS, BurstParticles, MAX_PARTICLES, NORMAL_PARTICLES } from './bur
 import { FrameStats } from './frame-stats';
 import { computeLayout } from './layout';
 import { clamp, clamp01 } from './motion';
-import { PackCard } from './pack-card';
+import { PackCard, type Offset } from './pack-card';
 import { SealedPack, TEAR_LINE } from './sealed-pack';
 
 const Phase = { Sealed: 0, Opening: 1, Revealing: 2, Done: 3 } as const;
 type PhaseValue = (typeof Phase)[keyof typeof Phase];
+
+/** What a finger on the screen is doing, decided when it touches down. */
+const Touch = { None: 0, Tear: 1, Swipe: 2, Tilt: 3, Look: 4 } as const;
 
 const OPEN_MS = 1100;
 /** How long a pack holding something special shakes and glows before it opens. */
@@ -51,9 +56,13 @@ const LUCKY_GLOW = '#ffd36a';
 const FLIP_MS = 520;
 const MOVE_MS = 420;
 const SPREAD_MS = 650;
+const LOOK_MS = 260;
 /** All cards are in the tray at this step; one more step spreads them out. */
 const SPREAD_STEP = PACK_SIZE * 2;
 const LAST_STEP = SPREAD_STEP + 1;
+/** A swipe this fast (points a second) sends the card away however short it was. */
+const FLING_SPEED = 650;
+/** The largest a card gets when brought up to look at, as a scale of the stage card. */
 
 const GLOW: Record<CardDef['finish'], string | null> = {
   plain: null,
@@ -72,6 +81,7 @@ const isNewAt = (pack: OpenedPack, index: number) => {
 };
 
 const NO_CARDS: CardDef[] = [];
+const NO_FLING: Offset[] = Array.from({ length: PACK_SIZE }, () => ({ x: 0, y: 0 }));
 
 /** The glow for a pack worth a build-up (lucky, or holding a holo or full art), or null. */
 function specialGlow(pack: OpenedPack): string | null {
@@ -93,45 +103,55 @@ function rumble() {
 }
 
 /**
- * The pack screen: tear open a pack, reveal its cards, then a spread.
- * Tearing spends a free pack from the timer, or the price in treats when none
- * is ready. A pack holding a holo or full art (or a lucky pack) shakes and
- * glows before it opens. It started as the renderer test, so the frame-rate
- * pill and the stress toggles are still here.
+ * Opening a pack, on its own screen over the tabs: tear it open, reveal its
+ * cards one by one, then see them all in a spread. From the moment the pack
+ * is torn until the spread, the screen can't be left (no tabs, and the back
+ * button waits), so a pack is always seen through.
+ *
+ * Tearing uses a free pack from the timer if one is ready, otherwise the
+ * price in coins; the label at the top says which, and the coins pill shows
+ * any coins going out. A pack holding a holo or full art (or a lucky pack)
+ * shakes and glows before it opens.
+ *
+ * Revealing: tap the top card, or swipe it away (it follows the finger), to
+ * turn the next one over. Tap any card already revealed, in the tray or in
+ * the spread, to bring it up large and look at it; tap again to put it back.
  *
  * Everything is drawn in one Skia canvas. Animation state lives in shared
  * values and the gesture runs on the UI thread, so the JS thread is idle
- * during the sequence; React only re-renders when a pack is opened, the
- * treats change or a test toggle changes.
+ * during the sequence; React only re-renders when a pack is opened, a card
+ * is looked at, the coins change or a test toggle changes. It started as the
+ * renderer test, so the frame-rate readout and the stress toggles are still
+ * here, under Test tools.
  */
 export function PackOpeningScreen() {
-  // Measure the root view rather than trust the window size: the tab bar takes
-  // part of the screen, and on Android the window size can leave out the
-  // navigation bar.
+  // Measure the root view rather than trust the window size: on Android the
+  // window size can leave out the navigation bar.
   const windowSize = useWindowDimensions();
   const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
   const { width, height } = measured ?? windowSize;
-  // Only the top inset: on Android the tab bar keeps the screen clear of the
-  // bottom edge. (On iOS native tabs overlay the content; handle that with iOS.)
   const insets = useSafeAreaInsets();
-  const layout = useMemo(() => computeLayout(width, height, insets.top, 0), [width, height, insets.top]);
+  const layout = useMemo(() => computeLayout(width, height, insets.top, insets.bottom), [width, height, insets.top, insets.bottom]);
   const fonts = useCardFonts(layout.cardW);
 
   // The pack on stage once it's torn open; null while it's still sealed.
   const [pack, setPack] = useState<OpenedPack | null>(null);
   const cards = pack?.cards ?? NO_CARDS;
   const supply = usePackSupply();
-  const treats = useGameStore((s) => s.treats);
-  const price = GAME_RULES.treats.packPrice;
-  const affordable = treats >= price;
-  const canOpenNow = supply.ready > 0 || affordable;
+  const coins = useGameStore((s) => s.coins);
   const collection = useGameStore((s) => s.collection);
-  const progress = progressInSet(collection, GAME_RULES.set);
+  const price = GAME_RULES.coins.packPrice;
+  const nextIsFree = supply.ready > 0;
+  const canOpenNow = nextIsFree || coins >= price;
   const [uiPhase, setUiPhase] = useState<PhaseValue>(Phase.Sealed);
+  const [looking, setLooking] = useState(-1);
   const [allHolo, setAllHolo] = useState(false);
   const [cachedArt, setCachedArt] = useState(true);
   const [moreConfetti, setMoreConfetti] = useState(false);
   const [autoSwayOn, setAutoSwayOn] = useState(false);
+
+  // From the tear to the spread, the pack has to be seen through.
+  usePreventRemove(uiPhase === Phase.Opening || uiPhase === Phase.Revealing);
 
   const autoSway = useSharedValue(false);
   const particleCount = useSharedValue(NORMAL_PARTICLES);
@@ -148,8 +168,13 @@ export function PackOpeningScreen() {
   const needsTap = useSharedValue<number[]>([]);
   const canOpen = useSharedValue(false);
   const dragTilt = useSharedValue<Tilt>({ x: 0, y: 0 });
+  const touch = useSharedValue<number>(Touch.None);
   const touchStart = useSharedValue({ x: 0, y: 0, t: 0 });
-  const lastPan = useSharedValue({ vx: 0 });
+  const lastPan = useSharedValue({ vx: 0, vy: 0 });
+  const swipe = useSharedValue<Offset>({ x: 0, y: 0 });
+  const fling = useSharedValue<Offset[]>(NO_FLING);
+  const look = useSharedValue(-1);
+  const lookT = useSharedValue(0);
   const charge = useSharedValue(0);
   const chargeOn = useSharedValue(false);
   const chargeColor = useSharedValue(LUCKY_GLOW);
@@ -159,8 +184,10 @@ export function PackOpeningScreen() {
     canOpen.set(canOpenNow);
   }, [canOpen, canOpenNow]);
 
-  // A sealed pack the player can't open yet is dimmed.
+  // A sealed pack the player can't open is dimmed.
   const sealedOpacity = useDerivedValue(() => (phase.get() !== Phase.Sealed || canOpen.get() ? 1 : 0.45));
+  // Everything but the card being looked at dims behind it.
+  const dimOpacity = useDerivedValue(() => lookT.get() * 0.5);
 
   useAnimatedReaction(
     () => phase.get(),
@@ -187,6 +214,7 @@ export function PackOpeningScreen() {
 
   const resetStage = () => {
     setPack(null);
+    setLooking(-1);
     needsTap.set([]);
     finishes.set([]);
     charge.set(0);
@@ -197,6 +225,10 @@ export function PackOpeningScreen() {
     burst.set(0);
     step.set(0);
     stepTarget.set(0);
+    swipe.set({ x: 0, y: 0 });
+    fling.set(NO_FLING);
+    look.set(-1);
+    lookT.set(0);
     dragTilt.set({ x: 0, y: 0 });
     phase.set(Phase.Sealed);
   };
@@ -266,7 +298,15 @@ export function PackOpeningScreen() {
       goTo(s + 1, FLIP_MS); // top card is face down: flip it
       return;
     }
-    // Top card is face up: send it to the tray.
+    // Top card is face up: send it to the tray, from wherever the finger left it.
+    const card = (s - 1) / 2;
+    const left = swipe.get();
+    if (left.x !== 0 || left.y !== 0) {
+      const flung = fling.get().slice();
+      flung[card] = left;
+      fling.set(flung);
+      swipe.set({ x: 0, y: 0 });
+    }
     const next = (s + 1) / 2;
     if (next >= PACK_SIZE) {
       stepTarget.set(LAST_STEP);
@@ -291,38 +331,117 @@ export function PackOpeningScreen() {
     }
   };
 
+  /** The revealed card under a point (in the tray while revealing, in the spread after), or -1. */
+  const cardAt = (x: number, y: number) => {
+    'worklet';
+    const L = layout;
+    const inside = (cx: number, cy: number, scale: number) =>
+      Math.abs(x - cx) <= (L.cardW * scale) / 2 && Math.abs(y - cy) <= (L.cardH * scale) / 2;
+    const ph = phase.get();
+    if (ph === Phase.Done) {
+      for (let i = 0; i < PACK_SIZE; i++) if (inside(L.spreadXs[i], L.spreadYs[i], L.spreadScale)) return i;
+    } else if (ph === Phase.Revealing) {
+      // Cards before the one on top have gone to the tray.
+      const inTray = Math.floor(stepTarget.get() / 2);
+      for (let i = 0; i < inTray; i++) if (inside(L.trayXs[i], L.trayY, L.trayScale)) return i;
+    }
+    return -1;
+  };
+
+  const lookAt = (index: number) => {
+    'worklet';
+    look.set(index);
+    lookT.set(withTiming(1, { duration: LOOK_MS, easing: Easing.out(Easing.cubic) }));
+    scheduleOnRN(setLooking, index);
+    scheduleOnRN(feel, 'tick');
+  };
+
+  const stopLooking = () => {
+    'worklet';
+    lookT.set(
+      withTiming(0, { duration: LOOK_MS - 40, easing: Easing.inOut(Easing.cubic) }, (done) => {
+        if (!done) return;
+        look.set(-1);
+        scheduleOnRN(setLooking, -1);
+      }),
+    );
+  };
+
   const pan = usePanGesture({
     minDistance: 0,
     onBegin: (e) => {
       'worklet';
       touchStart.set({ x: e.x, y: e.y, t: Date.now() });
-      lastPan.set({ vx: 0 });
+      lastPan.set({ vx: 0, vy: 0 });
+      const ph = phase.get();
+      touch.set(
+        look.get() >= 0
+          ? Touch.Look
+          : ph === Phase.Sealed
+            ? Touch.Tear
+            : ph === Phase.Revealing && stepTarget.get() < SPREAD_STEP
+              ? Touch.Swipe
+              : ph === Phase.Done
+                ? Touch.Tilt
+                : Touch.None,
+      );
     },
     onUpdate: (e) => {
       'worklet';
-      lastPan.set({ vx: e.velocityX });
-      const ph = phase.get();
-      if (ph === Phase.Sealed) {
+      lastPan.set({ vx: e.velocityX, vy: e.velocityY });
+      const mode = touch.get();
+      if (mode === Touch.Tear) {
         if (canOpen.get()) tear.set(clamp01(e.translationX / (layout.packW * 0.85)));
-      } else if (ph === Phase.Revealing || ph === Phase.Done) {
+      } else if (mode === Touch.Swipe) {
+        // A face-up card follows the finger; a face-down one only gives a little.
+        const faceUp = stepTarget.get() % 2 === 1;
+        const give = faceUp ? 1 : 0.12;
+        swipe.set({ x: e.translationX * give, y: e.translationY * give });
+        dragTilt.set({ x: clamp(e.translationX / 220, -1, 1), y: clamp(e.translationY / 220, -1, 1) });
+      } else if (mode === Touch.Tilt || mode === Touch.Look) {
         dragTilt.set({ x: clamp(e.translationX / 140, -1, 1), y: clamp(e.translationY / 140, -1, 1) });
       }
     },
     onFinalize: (e) => {
       'worklet';
       const start = touchStart.get();
-      const isTap = Math.hypot(e.x - start.x, e.y - start.y) < 12 && Date.now() - start.t < 450;
-      const vx = lastPan.get().vx;
-      const ph = phase.get();
-      if (ph === Phase.Sealed) {
+      const moved = Math.hypot(e.x - start.x, e.y - start.y);
+      const isTap = moved < 12 && Date.now() - start.t < 450;
+      const { vx, vy } = lastPan.get();
+      const fast = Math.hypot(vx, vy) > FLING_SPEED;
+      const mode = touch.get();
+      touch.set(Touch.None);
+      if (mode === Touch.Tear) {
         if (isTap || tear.get() > 0.45 || (vx > 700 && tear.get() > 0.12)) startOpening();
         else tear.set(withSpring(0));
         return;
       }
-      if (ph === Phase.Revealing && (isTap || Math.abs(vx) > 900)) advance();
+      if (mode === Touch.Look) {
+        if (isTap) stopLooking();
+      } else if (mode === Touch.Tilt) {
+        const index = isTap ? cardAt(e.x, e.y) : -1;
+        if (index >= 0) lookAt(index);
+      } else if (mode === Touch.Swipe) {
+        const index = isTap ? cardAt(e.x, e.y) : -1;
+        const faceUp = stepTarget.get() % 2 === 1;
+        if (index >= 0) {
+          lookAt(index);
+          swipe.set(withSpring({ x: 0, y: 0 }));
+        } else if (isTap || fast || (faceUp ? moved > layout.cardW * 0.3 : moved > 40)) {
+          advance();
+          if (!faceUp) swipe.set(withSpring({ x: 0, y: 0 }));
+        } else {
+          swipe.set(withSpring({ x: 0, y: 0 }));
+        }
+      }
       dragTilt.set(withSpring({ x: 0, y: 0 }));
     },
   });
+
+  const openAnother = () => {
+    feel('tap');
+    resetStage();
+  };
 
   const resetSave = () => {
     useGameStore.getState().resetSave();
@@ -335,13 +454,53 @@ export function PackOpeningScreen() {
   };
 
   const tearY = layout.stageY - layout.packH / 2 + layout.packH * TEAR_LINE;
+  const lookedAt = looking >= 0 ? cards[looking] : undefined;
+
+  const renderCard = (card: CardDef, index: number) => (
+    <PackCard
+      key={`${card.id}-${index}`}
+      index={index}
+      card={card}
+      layout={layout}
+      fonts={fonts}
+      faceImage={cardArt.faces[card.id] ?? null}
+      backImage={cardArt.back}
+      holoStrength={Math.max(foilStrength(card), allHolo ? 0.9 : 0)}
+      glowColor={GLOW[card.finish]}
+      step={step}
+      stepTarget={stepTarget}
+      swipe={swipe}
+      fling={fling}
+      focus={look}
+      focusT={lookT}
+      opened={opened}
+      spreadStep={SPREAD_STEP}
+      deviceTilt={deviceTilt}
+      dragTilt={dragTilt}
+      clock={clock}
+      isNew={pack !== null && isNewAt(pack, index)}
+    />
+  );
+
+  // The label at the top: what this pack costs, or what it cost.
+  const paidFree = pack ? pack.paidWith === 'free' : nextIsFree;
+  const payment =
+    uiPhase === Phase.Sealed && !canOpenNow ? null : paidFree ? (
+      <Text style={styles.paymentText}>Free pack</Text>
+    ) : (
+      <View style={styles.paymentRow}>
+        <Text style={styles.paymentText}>{pack ? 'Bought for' : 'Costs'}</Text>
+        <CoinAmount amount={price} size={15} style={styles.paymentText} />
+      </View>
+    );
 
   return (
     <View
       style={styles.root}
       onLayout={(e) => setMeasured({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       <GestureDetector gesture={pan}>
-        <Canvas style={StyleSheet.absoluteFill} opaque>
+        {/* Not opaque: on Android an opaque canvas is a SurfaceView, which lags behind screen changes. */}
+        <Canvas style={StyleSheet.absoluteFill}>
           <Fill>
             <LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={['#fdf3e7', '#f3dcc6']} />
           </Fill>
@@ -368,29 +527,10 @@ export function PackOpeningScreen() {
             />
           </Group>
 
-          {/* Drawn back to front so card 0 sits on top of the stack. */}
-          {cards
-            .map((card, index) => (
-              <PackCard
-                key={`${card.id}-${index}`}
-                index={index}
-                card={card}
-                layout={layout}
-                fonts={fonts}
-                faceImage={cardArt.faces[card.id] ?? null}
-                backImage={cardArt.back}
-                holoStrength={Math.max(foilStrength(card), allHolo ? 0.9 : 0)}
-                glowColor={GLOW[card.finish]}
-                step={step}
-                opened={opened}
-                spreadStep={SPREAD_STEP}
-                deviceTilt={deviceTilt}
-                dragTilt={dragTilt}
-                clock={clock}
-                isNew={pack !== null && isNewAt(pack, index)}
-              />
-            ))
-            .reverse()}
+          {/* Drawn back to front so card 0 sits on top of the stack, and a card being looked at over a dimmed rest. */}
+          {cards.map((card, index) => (index === looking ? null : renderCard(card, index))).reverse()}
+          {looking >= 0 && <Rect x={0} y={0} width={width} height={height} color="#3b261c" opacity={dimOpacity} />}
+          {looking >= 0 && cards[looking] && renderCard(cards[looking], looking)}
 
           <BurstParticles
             originX={layout.stageX}
@@ -402,63 +542,92 @@ export function PackOpeningScreen() {
         </Canvas>
       </GestureDetector>
 
-      {(uiPhase === Phase.Sealed || uiPhase === Phase.Done) && (
-        <View style={[styles.top, { top: insets.top + 12 }]} pointerEvents="box-none">
-          <Pressable
-            style={styles.status}
-            onPress={() => router.push('/odds')}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityHint="Shows the pack odds">
-            <Text style={styles.statusStrong}>
-              {uiPhase === Phase.Done ? (
-                newCardsLabel(pack?.newCardIds.length ?? 0)
-              ) : supply.ready > 0 ? (
-                `${supply.ready} free ${supply.ready === 1 ? 'pack' : 'packs'} ready`
-              ) : supply.nextPackAt !== null ? (
-                <>
-                  Free pack in <Countdown to={supply.nextPackAt} />
-                </>
-              ) : (
-                'No free packs'
-              )}
-            </Text>
-            <Text style={styles.statusText}>
-              {progress.owned} / {progress.total} collected
-            </Text>
-            <Text style={styles.statusLink}>Pack odds ›</Text>
-          </Pressable>
-          <View style={styles.pills}>
-            <GoalsPill />
-            <TreatsPill />
-          </View>
+      <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
+        <View style={styles.topSide}>
+          {uiPhase === Phase.Sealed && (
+            <Pressable onPress={() => router.back()} hitSlop={12} style={styles.close} accessibilityRole="button">
+              <Text style={styles.closeText}>Close</Text>
+            </Pressable>
+          )}
         </View>
-      )}
+        {payment && (
+          <View style={[styles.payment, !paidFree && styles.paymentCoins]} accessibilityLiveRegion="polite">
+            {payment}
+          </View>
+        )}
+        <View style={[styles.topSide, styles.topRight]}>
+          <CoinsPill />
+        </View>
+      </View>
 
-      {pack?.lucky && uiPhase !== Phase.Sealed && (
+      {pack?.lucky && uiPhase !== Phase.Sealed && looking < 0 && (
         <Animated.View entering={ZoomIn.springify()} style={[styles.lucky, { top: insets.top + 96 }]} pointerEvents="none">
           <Text style={styles.luckyText}>✨ Lucky pack! ✨</Text>
         </Animated.View>
       )}
 
-      <View style={[styles.bottom, { paddingBottom: 10 }]} pointerEvents="box-none">
-        {uiPhase === Phase.Done ? (
-          <Pressable style={styles.button} onPress={resetStage}>
-            <Text style={styles.buttonText}>{canOpenNow ? 'Open another pack' : 'Done'}</Text>
-          </Pressable>
+      <View style={[styles.bottom, { paddingBottom: insets.bottom + 10 }]} pointerEvents="box-none">
+        {lookedAt ? (
+          <Animated.View entering={FadeIn.duration(200)} style={styles.lookInfo} pointerEvents="none">
+            {pack && isNewAt(pack, looking) && <Text style={styles.newTag}>NEW</Text>}
+            <CardInfo card={lookedAt} copies={copiesOf(collection, lookedAt.id)} />
+            <Text style={styles.hint}>Drag to tilt · tap to put it back</Text>
+          </Animated.View>
+        ) : uiPhase === Phase.Done ? (
+          <>
+            <Text style={styles.headline}>{newCardsLabel(pack?.newCardIds.length ?? 0)}</Text>
+            <Text style={styles.hint}>Tap a card to look closer</Text>
+            {canOpenNow ? (
+              <View style={styles.buttons}>
+                <Pressable style={styles.button} onPress={openAnother} accessibilityRole="button">
+                  {nextIsFree ? (
+                    <Text style={styles.buttonText}>Open another · free</Text>
+                  ) : (
+                    <View style={styles.paymentRow}>
+                      <Text style={styles.buttonText}>Open another ·</Text>
+                      <CoinAmount amount={price} size={16} style={styles.buttonText} />
+                    </View>
+                  )}
+                </Pressable>
+                <Pressable style={styles.buttonQuiet} onPress={() => router.back()} accessibilityRole="button">
+                  <Text style={styles.buttonQuietText}>Done</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <>
+                <Text style={styles.note}>
+                  That was your last pack for now.
+                  {supply.nextPackAt !== null && (
+                    <>
+                      {' '}
+                      Next free pack in <Countdown to={supply.nextPackAt} />.
+                    </>
+                  )}
+                </Text>
+                <Pressable style={styles.button} onPress={() => router.back()} accessibilityRole="button">
+                  <Text style={styles.buttonText}>Done</Text>
+                </Pressable>
+              </>
+            )}
+          </>
         ) : uiPhase === Phase.Sealed && !canOpenNow ? (
-          // The status above counts down to the next free pack; the herd says how many treats are missing.
-          <Pressable style={styles.button} onPress={() => router.navigate('/herd')}>
-            <Text style={styles.buttonText}>Earn treats in your herd</Text>
-          </Pressable>
+          <View style={styles.empty}>
+            <Text style={styles.headline}>No packs to open right now</Text>
+            <Text style={styles.note}>
+              {supply.nextPackAt !== null ? (
+                <>
+                  Next free pack in <Countdown to={supply.nextPackAt} />, or{' '}
+                </>
+              ) : null}
+              collect {price - coins} more coins from your herd to buy one.
+            </Text>
+          </View>
         ) : (
           <Text style={styles.hint}>
             {uiPhase === Phase.Sealed
-              ? supply.ready > 0
-                ? 'Swipe across the top to open, or tap · free'
-                : `Swipe or tap to open one for ${price} treats`
+              ? 'Swipe across the top to tear it open, or tap'
               : uiPhase === Phase.Revealing
-                ? 'Tap to reveal · tilt your phone or drag to inspect'
+                ? 'Tap or swipe the card away for the next one'
                 : ' '}
           </Text>
         )}
@@ -476,7 +645,7 @@ export function PackOpeningScreen() {
           </TestRow>
           <TestRow>
             <TestChip label="Refill packs" onPress={() => useGameStore.getState().refillPacks()} />
-            <TestChip label="Add treats" onPress={() => useGameStore.getState().addTreats()} />
+            <TestChip label="Add coins" onPress={() => useGameStore.getState().addCoins()} />
             <TestChip label="Reset save" onPress={resetSave} />
           </TestRow>
         </TestTools>
@@ -492,9 +661,29 @@ function newCardsLabel(count: number): string {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fdf3e7' },
-  top: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
-  status: { flexShrink: 1, gap: 1 },
-  pills: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  top: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  topSide: { flex: 1, flexDirection: 'row' },
+  topRight: { justifyContent: 'flex-end' },
+  close: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.7)',
+    borderWidth: 1,
+    borderColor: '#e2c8b0',
+  },
+  closeText: { color: '#5a3b2e', fontSize: 14, fontFamily: Font.semibold },
+  payment: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#eef7e8',
+    borderWidth: 1,
+    borderColor: '#b9dcab',
+  },
+  paymentCoins: { backgroundColor: '#fff6dc', borderColor: '#efd08a' },
+  paymentRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  paymentText: { color: '#5a3b2e', fontSize: 14, fontFamily: Font.bold },
   lucky: {
     position: 'absolute',
     alignSelf: 'center',
@@ -506,11 +695,41 @@ const styles = StyleSheet.create({
     borderColor: '#f2c94c',
   },
   luckyText: { color: '#8a5a12', fontSize: 18, fontFamily: Font.bold },
-  statusStrong: { color: '#5a3b2e', fontSize: 16, fontFamily: Font.bold },
-  statusText: { color: '#8a6f5c', fontSize: 13, fontFamily: Font.medium },
-  statusLink: { color: '#c0603f', fontSize: 13, fontFamily: Font.semibold, marginTop: 2 },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', gap: 12 },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', gap: 10 },
+  // On a light panel, so its muted lines stay readable over the dimmed screen.
+  lookInfo: {
+    alignItems: 'center',
+    gap: 6,
+    marginHorizontal: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 18,
+    backgroundColor: 'rgba(253,243,231,0.94)',
+  },
+  newTag: {
+    color: 'white',
+    fontSize: 12,
+    fontFamily: Font.bold,
+    backgroundColor: '#e2577a',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
+  headline: { color: '#5a3b2e', fontSize: 18, fontFamily: Font.bold, textAlign: 'center' },
   hint: { color: '#8a6f5c', fontSize: 15, fontFamily: Font.regular, textAlign: 'center', paddingHorizontal: 24 },
+  note: { color: '#8a6f5c', fontSize: 14, fontFamily: Font.regular, textAlign: 'center', paddingHorizontal: 24, fontVariant: ['tabular-nums'] },
+  empty: { alignItems: 'center', gap: 6 },
+  buttons: { flexDirection: 'row', gap: 10 },
   button: { backgroundColor: '#c0603f', paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999 },
   buttonText: { color: 'white', fontSize: 16, fontFamily: Font.semibold },
+  buttonQuiet: {
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderRadius: 999,
+    backgroundColor: 'white',
+    borderWidth: 1.5,
+    borderColor: '#c0603f',
+  },
+  buttonQuietText: { color: '#c0603f', fontSize: 16, fontFamily: Font.semibold },
 });

@@ -5,7 +5,7 @@ import { slotOdds, type PackRules, type PacksSince, type RarityOdds } from './dr
 
 /*
  * Odds for the odds screen. Google Play requires showing them before a player
- * gets random items they paid for, and packs can be bought with treats.
+ * gets random items they paid for, and packs can be bought with coins.
  *
  * These are the base odds of one pack, lucky packs included. The guarantees
  * only ever raise a player's luck above them, so the screen should mention

@@ -1,4 +1,4 @@
-import { babyOdds, babyRarityOdds, canBreed, coveredBySpares, drawBaby, pigSpares } from '../breeding';
+import { babyOdds, babyRarityOdds, breedsLeft, canBreed, coveredBySpares, drawBaby, pigSpares } from '../breeding';
 import { pigIn, pigsOf, RARITIES, type CardSet } from '../card-set';
 import { copiesOf, type Collection } from '../collection';
 import { breed, newGame, type GameState } from '../game-state';
@@ -97,6 +97,12 @@ describe('spares for breeding', () => {
   it('needs two spares to pair a card with itself', () => {
     expect(canBreed({ oreo: 2 }, 'oreo', 'oreo')).toBe(false);
     expect(canBreed({ oreo: 3 }, 'oreo', 'oreo')).toBe(true);
+  });
+
+  it('counts how many more times a pair can be bred', () => {
+    expect(breedsLeft({ oreo: 4, pepper: 2 }, 'oreo', 'pepper')).toBe(1);
+    expect(breedsLeft({ oreo: 5 }, 'oreo', 'oreo')).toBe(2);
+    expect(breedsLeft({ oreo: 3 }, 'oreo', 'pepper')).toBe(0);
   });
 
   it('counts only guinea pig spares as breedable', () => {

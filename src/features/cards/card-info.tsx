@@ -1,7 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Font } from '@/features/fonts/fonts';
-import { comfortOf } from '@/game/herd';
+import { BASIC_NAME } from '@/features/herd/basics';
+import { basicOf, comfortOf } from '@/game/herd';
 import { GAME_RULES } from '@/game/rules';
 
 import { formatCardNumber } from './card-face';
@@ -14,6 +15,7 @@ import type { CardDef } from './types';
  */
 export function CardInfo({ card, copies }: { card: CardDef; copies: number }) {
   const finish = finishLabel(card.finish);
+  const basic = card.kind === 'item' ? basicOf(card) : null;
   return (
     <View style={styles.info}>
       <Text style={styles.name}>{card.name}</Text>
@@ -25,7 +27,10 @@ export function CardInfo({ card, copies }: { card: CardDef; copies: number }) {
         {finish ? ` · ${finish}` : ''} · {copies === 1 ? '1 copy' : `${copies} copies`}
       </Text>
       {card.kind === 'item' && (
-        <Text style={styles.detail}>Adds {comfortOf(card, GAME_RULES.herd)} comfort to the herd&apos;s pen</Text>
+        <Text style={styles.detail}>
+          Adds {comfortOf(card, GAME_RULES.herd)} comfort to the herd&apos;s pen
+          {basic ? `, and counts as ${BASIC_NAME[basic]}, one of its four basics` : ''}
+        </Text>
       )}
     </View>
   );

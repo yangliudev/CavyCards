@@ -11,11 +11,12 @@ import type { ItemCard, PigCard } from '@/features/cards/types';
 import { TestChip, TestRow, TestTools } from '@/features/dev/test-tools';
 import { feel } from '@/features/feel/haptics';
 import { Font } from '@/features/fonts/fonts';
+import { CoinsPill } from '@/features/coins/coins-pill';
 import { GoalsPill } from '@/features/goals/goals-pill';
-import { TreatsPill } from '@/features/treats/treats-pill';
 import { itemIn, pigIn, pigsOf } from '@/game/card-set';
 import { copiesOf } from '@/game/collection';
 import {
+  areaBasics,
   areaCount,
   areaOf,
   isHappy,
@@ -23,6 +24,7 @@ import {
   nextHerdChangeAt,
   openAreas,
   openSpots,
+  PEN_BASICS,
   pigsFound,
   readyToEvolve,
   type Need,
@@ -35,6 +37,7 @@ import { EarningsBar } from './earnings-bar';
 import { useHerdView } from './herd-view';
 import { pigWidth, spotBox } from './pen';
 import { NEED_ICON, PenPig, type PigMotion, type PigReaction } from './pen-pig';
+import { BASIC_ICON } from './basics';
 import { PenScene, type SceneItem, type ScenePig } from './pen-scene';
 import { PigPanel } from './pig-panel';
 import { useItemSprites, usePigSprites } from './sprites';
@@ -53,15 +56,16 @@ const ACCENT = '#c0603f';
 const HEART = '♥︎';
 
 /**
- * The herd's pen, an idle game. The guinea pigs the player chose earn treats
+ * The herd's pen, an idle game. The guinea pigs the player chose earn coins
  * on their own, which pile up to be collected; items in the pen's spots make
- * it comfier, so they earn more. Guinea pigs still ask for a veggie or pets
- * now and then, and catching zoomies is a bonus: both make them happy for a
- * while, so they earn and grow faster. Tap a guinea pig to see how it's doing
+ * it comfier, so they earn more, and an area with every basic (hay, water,
+ * food, a hideout) doubly so. Guinea pigs still ask for a veggie or pets now
+ * and then, and catching one popcorning is a bonus: both make them happy for
+ * a while, so they earn and grow faster. Tap a guinea pig to see how it's doing
  * and to evolve it once it's grown.
  *
  * The pen is a row of areas, each as wide as the screen: swipe the floor to
- * move between them. More open as the player finds more guinea pigs. The pen
+ * move to the next one. More open as the player finds more guinea pigs. The pen
  * can go fullscreen, hiding everything but the earnings and the veggies. The
  * status bar stays: hiding it too leaves Android's tab bar sitting too high,
  * with a gap under it, once fullscreen ends.
@@ -71,9 +75,9 @@ const HEART = '♥︎';
  */
 export function HerdScreen() {
   const insets = useSafeAreaInsets();
-  const zoomies = useGameStore((s) => s.zoomies);
+  const popcorn = useGameStore((s) => s.popcorn);
   const spots = useGameStore((s) => s.pen);
-  const treats = useGameStore((s) => s.treats);
+  const coins = useGameStore((s) => s.coins);
   const collection = useGameStore((s) => s.collection);
   const fullscreen = useHerdView((s) => s.fullscreen);
   const setFullscreen = useHerdView((s) => s.setFullscreen);
@@ -91,7 +95,7 @@ export function HerdScreen() {
   const scrollStart = useSharedValue(0);
   const areaWidth = useSharedValue(0);
 
-  const { set, herd: rules, treats: treatRules } = GAME_RULES;
+  const { set, herd: rules, coins: coinRules } = GAME_RULES;
   const areas = areaCount(rules);
   const open = openAreas(collection, set, rules);
   const found = pigsFound(collection, set);
@@ -108,8 +112,8 @@ export function HerdScreen() {
     return () => clearInterval(id);
   }, [settle]);
 
-  // Wake up exactly when the next need or zoomies are due.
-  const nextChange = nextHerdChangeAt(herd, zoomies);
+  // Wake up exactly when the next need or popcorn is due.
+  const nextChange = nextHerdChangeAt(herd, popcorn);
   useEffect(() => {
     if (nextChange === null) return;
     const id = setTimeout(settle, Math.max(0, nextChange - Date.now()) + 30);
@@ -166,7 +170,14 @@ export function HerdScreen() {
       'worklet';
       const w = areaWidth.get();
       if (w <= 0) return;
-      const target = Math.max(0, Math.min(areas - 1, Math.round((scrollX.get() - e.velocityX * 0.2) / w)));
+      // One area at a time, however hard the swipe: a quick flick or a drag
+      // past a quarter of the way moves to the next area, otherwise it
+      // springs back.
+      const from = Math.round(scrollStart.get() / w);
+      const dragged = (scrollX.get() - from * w) / w;
+      const flick = Math.abs(e.velocityX) > 500 ? -Math.sign(e.velocityX) : 0;
+      const step = flick !== 0 ? flick : Math.abs(dragged) > 0.25 ? Math.sign(dragged) : 0;
+      const target = Math.max(0, Math.min(areas - 1, from + step));
       scrollX.set(withTiming(target * w, SLIDE));
       scheduleOnRN(setPage, target);
     },
@@ -191,9 +202,9 @@ export function HerdScreen() {
     const care = useGameStore.getState().careFor(cardId, given);
     setNow(Date.now());
     if (!care) {
-      // Content: a stroke still makes it happy; a veggie gets politely declined.
+      // Content: a stroke still gets a happy hop; a veggie gets politely declined.
       if (given === 'pets') {
-        react(cardId, { label: 'Chut chut', motion: 'hop', hearts: true });
+        react(cardId, { motion: 'hop', hearts: true });
         feel('tick');
       } else {
         react(cardId, { label: 'Not hungry', motion: 'shake' });
@@ -206,8 +217,10 @@ export function HerdScreen() {
       feel('reject');
       return;
     }
+    // Guinea pigs wheek, a loud whistle, when food is coming, and popcorn
+    // (jump for joy) when they're happy.
     const fed = isVeggie(care.need);
-    react(cardId, { label: fed ? 'Yum!' : 'Wheek!', motion: fed ? 'popcorn' : 'hop', hearts: true });
+    react(cardId, { label: fed ? 'Wheek wheek!' : 'Wheek!', motion: fed ? 'popcorn' : 'hop', hearts: true });
     feel('success');
   };
 
@@ -237,7 +250,7 @@ export function HerdScreen() {
   };
 
   const onTap = (cardId: string) => {
-    if (zoomies.current?.cardId === cardId && useGameStore.getState().catchZoomies(cardId)) {
+    if (popcorn.current?.cardId === cardId && useGameStore.getState().catchPopcorn(cardId)) {
       setNow(Date.now());
       react(cardId, { label: 'Caught!', motion: 'popcorn', hearts: true });
       feel('success');
@@ -270,27 +283,27 @@ export function HerdScreen() {
     });
   }
 
-  const zoomingId = zoomies.current?.cardId ?? null;
+  const poppingId = popcorn.current?.cardId ?? null;
   const indexOf = (id: string | null) => (id ? herd.findIndex((pig) => pig.cardId === id) : -1);
   const nameOf = (id: string | null) => (id ? pigIn(set, id)?.name : undefined);
-  const zoomingName = nameOf(zoomingId);
-  const zoomingArea = indexOf(zoomingId) >= 0 ? areaOf(indexOf(zoomingId), rules) : page;
+  const poppingName = nameOf(poppingId);
+  const poppingArea = indexOf(poppingId) >= 0 ? areaOf(indexOf(poppingId), rules) : page;
   const readyId = herd.find((pig) => readyToEvolve(pig, set, rules))?.cardId ?? null;
   const readyName = nameOf(readyId);
   const someoneWants = herd.some((pig) => pig.need !== null);
   const ownsPigs = pigsOf(set).some((card) => copiesOf(collection, card.id) > 0);
   // Areas where someone wants something, to mark their dots.
   const wanting = new Set(
-    herd.flatMap((pig, index) => (pig.need !== null || pig.cardId === zoomingId ? [areaOf(index, rules)] : [])),
+    herd.flatMap((pig, index) => (pig.need !== null || pig.cardId === poppingId ? [areaOf(index, rules)] : [])),
   );
 
   // The status line can take you to whoever it's about.
-  const zoomingElsewhere = zoomingName !== undefined && zoomingArea !== page;
+  const poppingElsewhere = poppingName !== undefined && poppingArea !== page;
   const statusTarget: { area: number; open?: string } | null = decorating
     ? null
-    : zoomingName
-      ? zoomingElsewhere
-        ? { area: zoomingArea }
+    : poppingName
+      ? poppingElsewhere
+        ? { area: poppingArea }
         : null
       : readyId
         ? { area: areaOf(indexOf(readyId), rules), open: readyId }
@@ -301,21 +314,25 @@ export function HerdScreen() {
     if (statusTarget.open) onTap(statusTarget.open);
   };
 
+  // Kept short enough for two lines on a small phone.
   const status = decorating
-    ? 'Tap a spot to put an item there. Rarer items make the pen comfier, and a comfier pen earns more.'
+    ? 'Tap a spot to put an item there. Comfier pens earn more.'
     : herd.length === 0
       ? ownsPigs
-        ? 'Your pen is empty. Choose who lives here to start earning treats.'
+        ? 'Your pen is empty. Choose who lives here to start earning coins.'
         : 'No guinea pigs yet. Open a pack to find some.'
-      : zoomingName
-        ? zoomingElsewhere
-          ? `${zoomingName} has the zoomies in area ${zoomingArea + 1}! Tap here to go there.`
-          : `${zoomingName} has the zoomies! Tap them before they stop.`
+      : poppingName
+        ? poppingElsewhere
+          ? `${poppingName} is popcorning in area ${poppingArea + 1}! Tap here to go there.`
+          : `${poppingName} is popcorning! Tap them before they stop.`
         : readyName
           ? `${readyName} is ready to evolve! Tap here to see.`
           : someoneWants
-            ? 'Drag a veggie to a hungry guinea pig, or stroke one that wants pets. Happy guinea pigs earn more.'
-            : `Everyone’s content and earning treats. ${HEART}`;
+            ? 'Drag veggies to hungry pigs, stroke the ones that want pets. Happy pigs earn more!'
+            : `Everyone’s content and earning coins. ${HEART}`;
+
+  // While decorating: which basics the area on screen has.
+  const basics = decorating ? areaBasics(spots, page, set, rules) : [];
 
   const toggleFullscreen = () => {
     feel('tick');
@@ -335,7 +352,7 @@ export function HerdScreen() {
             <Text style={styles.title}>Your herd</Text>
             <View style={styles.headerRight}>
               <GoalsPill />
-              <TreatsPill />
+              <CoinsPill />
             </View>
           </View>
           <EarningsBar />
@@ -400,7 +417,7 @@ export function HerdScreen() {
                       need={pig.need}
                       happy={isHappy(pig, now)}
                       ready={readyToEvolve(pig, set, rules)}
-                      zooming={pig.cardId === zoomingId}
+                      popcorning={pig.cardId === poppingId}
                       reaction={reactions[pig.cardId] ?? null}
                       index={index}
                       areaX={areaOf(index, rules) * pen.w}
@@ -437,7 +454,13 @@ export function HerdScreen() {
         )}
 
         <View style={styles.topRow} pointerEvents="box-none">
-          {fullscreen ? <EarningsBar compact /> : <View />}
+          {fullscreen ? (
+            <EarningsBar compact />
+          ) : decorating && page < open ? (
+            <BasicsBadge has={basics} />
+          ) : (
+            <View />
+          )}
           <Pressable
             style={styles.roundButton}
             onPress={toggleFullscreen}
@@ -487,7 +510,11 @@ export function HerdScreen() {
         <>
           {/* Finding one guinea pig among the herd can be fiddly, so the status can take you to it. */}
           <Pressable onPress={onStatus} disabled={!statusTarget} accessibilityRole={statusTarget ? 'button' : 'text'}>
-            <Text style={[styles.status, statusTarget && styles.statusLink]} numberOfLines={2}>
+            <Text
+              style={[styles.status, statusTarget && styles.statusLink]}
+              numberOfLines={2}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}>
               {status}
             </Text>
           </Pressable>
@@ -505,8 +532,8 @@ export function HerdScreen() {
               accessibilityRole="button">
               <Text style={[styles.buttonText, decorating && styles.buttonOnText]}>{decorating ? 'Done' : 'Decorate'}</Text>
             </Pressable>
-            {treats >= treatRules.packPrice && (
-              <Pressable style={styles.button} onPress={() => router.navigate('/')} accessibilityRole="button">
+            {coins >= coinRules.packPrice && (
+              <Pressable style={styles.button} onPress={() => router.push('/open-pack')} accessibilityRole="button">
                 <Text style={styles.buttonText}>Open a pack</Text>
               </Pressable>
             )}
@@ -514,7 +541,7 @@ export function HerdScreen() {
           <TestTools>
             <TestRow>
               <TestChip label="Needs now" onPress={() => useGameStore.getState().rushHerd()} />
-              <TestChip label="Zoomies now" onPress={() => useGameStore.getState().rushZoomies()} />
+              <TestChip label="Popcorn now" onPress={() => useGameStore.getState().rushPopcorn()} />
               <TestChip
                 label="+12 hours"
                 onPress={() => {
@@ -528,6 +555,23 @@ export function HerdScreen() {
       )}
 
       {selected && !decorating && <PigPanel cardId={selected} now={now} onClose={() => setSelected(null)} />}
+    </View>
+  );
+}
+
+/** The basics the area on screen has, while decorating: all four double its comfort. */
+function BasicsBadge({ has }: { has: readonly string[] }) {
+  const complete = has.length === PEN_BASICS.length;
+  return (
+    <View
+      style={[styles.basics, complete && styles.basicsDone]}
+      accessibilityLabel={`This area has ${has.length} of the ${PEN_BASICS.length} basics${complete ? ': double comfort' : ''}`}>
+      {PEN_BASICS.map((basic) => (
+        <Text key={basic} style={[styles.basicIcon, !has.includes(basic) && styles.basicMissing]}>
+          {BASIC_ICON[basic]}
+        </Text>
+      ))}
+      <Text style={[styles.basicsText, complete && styles.basicsTextDone]}>{complete ? '×2 comfort!' : `${has.length}/4 basics`}</Text>
     </View>
   );
 }
@@ -565,6 +609,22 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     zIndex: 30_000,
   },
+  basics: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,250,243,0.94)',
+    borderWidth: 1,
+    borderColor: '#efdfcd',
+  },
+  basicsDone: { borderColor: '#7cbf6a', backgroundColor: '#f1faec' },
+  basicIcon: { fontSize: 16 },
+  basicMissing: { opacity: 0.25 },
+  basicsText: { color: MUTED, fontSize: 12, fontFamily: Font.bold, marginLeft: 4 },
+  basicsTextDone: { color: '#4f9a3f' },
   roundButton: {
     width: 36,
     height: 36,

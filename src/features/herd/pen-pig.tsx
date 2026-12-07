@@ -25,13 +25,15 @@ const BUBBLE_SIZE = 38;
 const OVERLAY_Z = 10_000;
 const HEART = '♥︎';
 export const NEED_ICON: Record<Need, string> = { ...VEGGIE_ICON, pets: HEART };
-/** A zooming guinea pig picks a new spot this often. */
-const DASH_MS = 320;
+/** One popcorn hop, up and down. */
+const POP_MS = 340;
+/** A popcorning guinea pig hops to a new spot this often: two hops each. */
+const DASH_MS = POP_MS * 2;
 
-/** Something for a guinea pig to show: a label floating up, and a motion. */
+/** Something for a guinea pig to show: a label floating up (if any), and a motion. */
 export interface PigReaction {
   key: number;
-  label: string;
+  label?: string;
   motion: 'popcorn' | 'hop' | 'shake';
   hearts?: boolean;
 }
@@ -49,8 +51,8 @@ export interface PigMotion {
   walking: SharedValue<number>;
   /** Swings 0 to 1 and back, all the time. */
   waddle: SharedValue<number>;
-  /** 1 with the zoomies: a bigger waddle. */
-  zoom: SharedValue<number>;
+  /** 1 while popcorning: it hops about, twisting in the air. */
+  popcorn: SharedValue<number>;
   /** Up off the ground, 0 to 1. */
   hop: SharedValue<number>;
   /** A head shake, -1 to 1. */
@@ -64,8 +66,8 @@ interface PenPigProps {
   happy: boolean;
   /** It has grown enough to evolve. */
   ready: boolean;
-  /** It has the zoomies: it dashes around until caught or time's up. */
-  zooming: boolean;
+  /** It's popcorning: it hops around until caught or time's up. */
+  popcorning: boolean;
   reaction: PigReaction | null;
   /** Its place in the herd, for a starting spot that doesn't overlap the others. */
   index: number;
@@ -86,7 +88,7 @@ interface PenPigProps {
  * One guinea pig in the pen. It wanders around the area it lives in and
  * shows a bubble with what it wants, or a sparkle when it's ready to evolve.
  * Stroke it to pet it, drop a veggie on it to feed it, tap it to see how
- * it's doing, and tap it fast when it has the zoomies.
+ * it's doing, and tap it fast while it's popcorning.
  *
  * It isn't drawn here: the pen's scene draws every guinea pig in one canvas
  * from the motion this shares. This is the invisible view that follows it
@@ -100,7 +102,7 @@ export function PenPig({
   need,
   happy,
   ready,
-  zooming,
+  popcorning,
   reaction,
   index,
   areaX,
@@ -128,7 +130,7 @@ export function PenPig({
   const facing = useSharedValue(index % 2 === 0 ? 1 : -1);
   const walking = useSharedValue(0);
   const waddle = useSharedValue(0);
-  const zoom = useSharedValue(0);
+  const popcorn = useSharedValue(0);
   const hop = useSharedValue(0);
   const shake = useSharedValue(0);
   const bubbleBob = useSharedValue(0);
@@ -143,9 +145,9 @@ export function PenPig({
   const tickPx = pigW * 0.4;
 
   useEffect(() => {
-    register(card.id, { x, y, facing, walking, waddle, zoom, hop, shake });
+    register(card.id, { x, y, facing, walking, waddle, popcorn, hop, shake });
     return () => register(card.id, null);
-  }, [card.id, register, x, y, facing, walking, waddle, zoom, hop, shake]);
+  }, [card.id, register, x, y, facing, walking, waddle, popcorn, hop, shake]);
 
   // When the pen changes size (going fullscreen and back), stay in the same
   // place relative to the area and the floor. Moving to another area (after
@@ -167,9 +169,9 @@ export function PenPig({
     bubbleBob.set(withRepeat(withTiming(1, { duration: 700, easing: Easing.inOut(Easing.sin) }), -1, true));
   }, [waddle, bubbleBob]);
 
-  // Walk around: a stroll every few seconds, or a dash every DASH_MS with the zoomies.
+  // Walk around: a stroll every few seconds, or hopping about while popcorning.
   useEffect(() => {
-    zoom.set(zooming ? 1 : 0);
+    popcorn.set(popcorning ? 1 : 0);
     let timer: ReturnType<typeof setTimeout>;
     const moveTo = (tx: number, ty: number, duration: number, easing: (t: number) => number) => {
       facing.set(tx < x.get() ? -1 : 1);
@@ -184,13 +186,25 @@ export function PenPig({
       );
     };
     const somewhere = () => ({ tx: minX + Math.random() * (maxX - minX), ty: minY + Math.random() * (maxY - minY) });
-    if (zooming) {
+    if (popcorning) {
+      // Hop, hop, hop: up and down on a loop, darting a little way and
+      // sometimes turning around in the air.
+      const up = withTiming(1, { duration: POP_MS / 2, easing: Easing.out(Easing.quad) });
+      const down = withTiming(0, { duration: POP_MS / 2, easing: Easing.in(Easing.quad) });
+      hop.set(withRepeat(withSequence(up, down), -1));
       const dash = () => {
         const { tx, ty } = somewhere();
-        moveTo(tx, ty, DASH_MS, Easing.linear);
+        const nearX = x.get() + (tx - x.get()) * 0.45;
+        const nearY = y.get() + (ty - y.get()) * 0.45;
+        moveTo(nearX, nearY, DASH_MS, Easing.inOut(Easing.quad));
+        if (Math.random() < 0.35) facing.set(-facing.get());
         timer = setTimeout(dash, DASH_MS);
       };
       dash();
+      return () => {
+        clearTimeout(timer);
+        hop.set(withTiming(0, { duration: 120 }));
+      };
     } else {
       const wander = () => {
         // Stay put while someone's stroking it.
@@ -207,7 +221,7 @@ export function PenPig({
       timer = setTimeout(wander, 800 + Math.random() * 3000);
     }
     return () => clearTimeout(timer);
-  }, [zooming, minX, maxX, maxY, minY, pigW, x, y, facing, walking, held, zoom]);
+  }, [popcorning, minX, maxX, maxY, minY, pigW, x, y, facing, walking, held, popcorn, hop]);
 
   // Play each new reaction once.
   useEffect(() => {
@@ -270,11 +284,6 @@ export function PenPig({
   const overlayStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }, { translateY: y.get() - hop.get() * pigH * 0.45 }],
   }));
-  // A puff of dust behind it with the zoomies, on whichever side is behind.
-  const puffStyle = useAnimatedStyle(() => ({
-    opacity: zoom.get() * (0.6 + waddle.get() * 0.4),
-    transform: [{ translateX: facing.get() > 0 ? -22 : pigW - 2 }, { scaleX: facing.get() }],
-  }));
   const bubbleStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -bubbleBob.get() * 4 }] }));
   const floatStyle = useAnimatedStyle(() => ({
     opacity: 1 - float.get() * float.get(),
@@ -286,7 +295,7 @@ export function PenPig({
   });
 
   const label = [
-    zooming ? 'has the zoomies, tap to catch' : need === null ? 'content' : need === 'pets' ? 'wants pets' : `wants a ${need}`,
+    popcorning ? 'is popcorning, tap to catch' : need === null ? 'content' : need === 'pets' ? 'wants pets' : `wants a ${need}`,
     ...(happy ? ['happy'] : []),
     ...(ready ? ['ready to evolve'] : []),
   ].join(', ');
@@ -303,18 +312,17 @@ export function PenPig({
         </GestureDetector>
       </Animated.View>
 
-      {/* A zoomies tag or a reaction sits above other guinea pigs' bubbles, so it's never hidden. */}
+      {/* A popcorn tag or a reaction sits above other guinea pigs' bubbles, so it's never hidden. */}
       <Animated.View
         pointerEvents="none"
-        style={[styles.pig, { width: pigW, height: pigH, zIndex: zooming || reaction ? OVERLAY_Z + 1 : OVERLAY_Z }, overlayStyle]}>
-        <Animated.Text style={[styles.puff, { top: pigH * 0.35 }, puffStyle]}>💨</Animated.Text>
+        style={[styles.pig, { width: pigW, height: pigH, zIndex: popcorning || reaction ? OVERLAY_Z + 1 : OVERLAY_Z }, overlayStyle]}>
         <View style={[styles.meterTrack, { top: -10, left: pigW * 0.2, width: pigW * 0.6 }]}>
           <Animated.View style={[styles.meterFill, meterStyle]} />
         </View>
 
-        {zooming && !reaction ? (
-          <View style={[styles.zoomTag, { width: pigW + 40, left: -20, top: -30 }]}>
-            <Text style={styles.zoomText}>Zoomies! Tap!</Text>
+        {popcorning && !reaction ? (
+          <View style={[styles.popTag, { width: pigW + 40, left: -20, top: -30 }]}>
+            <Text style={styles.popText}>Popcorn! Tap!</Text>
           </View>
         ) : need && !reaction ? (
           <Animated.View style={[styles.bubble, { left: pigW / 2 - BUBBLE_SIZE / 2, top: -BUBBLE_SIZE + 4 }, bubbleStyle]}>
@@ -332,9 +340,11 @@ export function PenPig({
         {reaction && (
           <Animated.View key={reaction.key} style={[styles.reaction, { width: pigW + 90, left: -45 }, floatStyle]}>
             {reaction.hearts && <Text style={styles.hearts}>{`${HEART} ${HEART}`}</Text>}
-            <View style={styles.reactionPill}>
-              <Text style={styles.reactionText}>{reaction.label}</Text>
-            </View>
+            {reaction.label && (
+              <View style={styles.reactionPill}>
+                <Text style={styles.reactionText}>{reaction.label}</Text>
+              </View>
+            )}
           </Animated.View>
         )}
       </Animated.View>
@@ -344,7 +354,6 @@ export function PenPig({
 
 const styles = StyleSheet.create({
   pig: { position: 'absolute', left: 0, top: 0 },
-  puff: { position: 'absolute', left: 0, fontSize: 20 },
   bubble: {
     position: 'absolute',
     width: BUBBLE_SIZE,
@@ -362,8 +371,8 @@ const styles = StyleSheet.create({
   heart: { color: '#e2577a', fontSize: 22, fontFamily: Font.semibold },
   meterTrack: { position: 'absolute', height: 6, borderRadius: 3, overflow: 'hidden' },
   meterFill: { height: '100%', borderRadius: 3, backgroundColor: '#e2577a' },
-  zoomTag: { position: 'absolute', alignItems: 'center' },
-  zoomText: {
+  popTag: { position: 'absolute', alignItems: 'center' },
+  popText: {
     color: 'white',
     fontSize: 13,
     fontFamily: Font.bold,

@@ -5,6 +5,8 @@ import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CloseButton } from '@/components/close-button';
+import { Coin } from '@/features/coins/coin';
+import { CoinsPill } from '@/features/coins/coins-pill';
 import { feel } from '@/features/feel/haptics';
 import { Font } from '@/features/fonts/fonts';
 import { Countdown, nextMidnight } from '@/features/time/countdown';
@@ -30,10 +32,10 @@ const GOALS: Record<GoalKind, { icon: string; label: (n: number) => string; go: 
     go: '/herd',
     where: 'Herd',
   },
-  zoomies: { icon: '💨', label: () => 'Catch a guinea pig doing zoomies', go: '/herd', where: 'Herd' },
+  popcorn: { icon: '🍿', label: () => 'Catch a guinea pig popcorning', go: '/herd', where: 'Herd' },
   collect: {
     icon: '🧺',
-    label: (n) => (n === 1 ? 'Collect treats from your herd' : `Collect treats from your herd ${n} times`),
+    label: (n) => (n === 1 ? 'Collect coins from your herd' : `Collect coins from your herd ${n} times`),
     go: '/herd',
     where: 'Herd',
   },
@@ -42,14 +44,13 @@ const GOALS: Record<GoalKind, { icon: string; label: (n: number) => string; go: 
   breed: { icon: '🍼', label: () => 'Breed a baby', go: '/breed', where: 'Breed' },
 };
 
-/** Today's goals: progress, claiming each one's treats, and the bonus for all of them. */
+/** Today's goals: progress, claiming each one's coins, and the bonus for all of them. */
 export function GoalsScreen() {
   const insets = useSafeAreaInsets();
   const goals = useGameStore((s) => s.goals);
-  const treats = useGameStore((s) => s.treats);
   const rules = GAME_RULES.goals;
   const now = useNow(30_000);
-  // Shows "+5 🥕" floating up from whatever was just claimed.
+  // Shows "+5" and a coin floating up from whatever was just claimed.
   const [claimed, setClaimed] = useState<{ kind: GoalKind | 'bonus'; key: number } | null>(null);
   const claims = useRef(0);
 
@@ -79,9 +80,7 @@ export function GoalsScreen() {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
         <View style={styles.header}>
           <Text style={styles.title}>Today’s goals</Text>
-          <View style={styles.treats}>
-            <Text style={styles.treatsText}>🥕 {treats}</Text>
-          </View>
+          <CoinsPill />
         </View>
         <Text style={styles.lead}>
           New goals in <Countdown to={nextMidnight(now)} />
@@ -101,9 +100,12 @@ export function GoalsScreen() {
                 <View style={styles.track}>
                   <View style={[styles.fill, { width: `${(count / target) * 100}%` }, done && styles.fillDone]} />
                 </View>
-                <Text style={styles.goalMeta}>
-                  {count} of {target} · {rules.reward} treats
-                </Text>
+                <View style={styles.metaRow}>
+                  <Text style={styles.goalMeta}>
+                    {count} of {target} · {rules.reward}
+                  </Text>
+                  <Coin size={12} />
+                </View>
               </View>
               {isClaimed ? (
                 <Text style={styles.claimedText}>Claimed ✓</Text>
@@ -126,7 +128,10 @@ export function GoalsScreen() {
             <Text style={styles.icon}>🎁</Text>
             <View style={styles.goalBody}>
               <Text style={styles.goalLabel}>Claim all {goals.kinds.length} goals</Text>
-              <Text style={styles.goalMeta}>A bonus of {rules.bonus} treats</Text>
+              <View style={styles.metaRow}>
+                <Text style={styles.goalMeta}>A bonus of {rules.bonus}</Text>
+                <Coin size={12} />
+              </View>
             </View>
             {goals.bonusClaimed ? (
               <Text style={styles.claimedText}>Claimed ✓</Text>
@@ -148,7 +153,10 @@ export function GoalsScreen() {
 function Plus({ amount }: { amount: number }) {
   return (
     <Animated.View entering={FadeInDown.duration(250)} exiting={FadeOutUp.duration(400)} style={styles.plus} pointerEvents="none">
-      <Text style={styles.plusText}>+{amount} 🥕</Text>
+      <View style={styles.metaRow}>
+        <Text style={styles.plusText}>+{amount}</Text>
+        <Coin size={16} />
+      </View>
     </Animated.View>
   );
 }
@@ -158,15 +166,6 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 12, gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { color: BROWN, fontSize: 28, fontFamily: Font.bold },
-  treats: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.8)',
-    borderWidth: 1,
-    borderColor: '#efd9c2',
-  },
-  treatsText: { color: BROWN, fontSize: 17, fontFamily: Font.bold, fontVariant: ['tabular-nums'] },
   lead: { color: MUTED, fontSize: 15, fontFamily: Font.medium, marginTop: -4, fontVariant: ['tabular-nums'] },
   goal: {
     flexDirection: 'row',
@@ -187,6 +186,7 @@ const styles = StyleSheet.create({
   fill: { height: '100%', borderRadius: 4, backgroundColor: '#e8a07e' },
   fillDone: { backgroundColor: '#7cbf6a' },
   goalMeta: { color: MUTED, fontSize: 12, fontFamily: Font.regular },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   claim: { backgroundColor: ACCENT, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999 },
   claimText: { color: 'white', fontSize: 14, fontFamily: Font.bold },
   claimedText: { color: '#5d9a4e', fontSize: 13, fontFamily: Font.semibold },

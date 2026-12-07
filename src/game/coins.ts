@@ -1,9 +1,9 @@
 /*
- * Treats: what extra packs cost, on top of the free ones from the timer. The
- * herd earns them (herd.ts), and so do daily goals and the show.
+ * Coins: what extra packs cost, on top of the free ones from the timer. The
+ * herd earns them (herd.ts), and so do daily goals.
  */
 
-export interface TreatRules {
+export interface CoinRules {
   /** What one extra pack costs. */
   packPrice: number;
   /** What a new game starts with. */

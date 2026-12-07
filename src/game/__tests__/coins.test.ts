@@ -1,4 +1,4 @@
-import { dayKey } from '../treats';
+import { dayKey } from '../coins';
 
 // Local times, so the tests pass in any time zone.
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();

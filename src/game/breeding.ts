@@ -109,3 +109,9 @@ export function canBreed(collection: Collection, aId: string, bId: string): bool
 export function pigSpares(collection: Collection, set: CardSet): number {
   return pigsOf(set).reduce((sum, card) => sum + sparesOf(collection, card.id), 0);
 }
+
+/** How many more times the player can pair these two with the spares they have. */
+export function breedsLeft(collection: Collection, aId: string, bId: string): number {
+  if (aId === bId) return Math.floor(sparesOf(collection, aId) / 2);
+  return Math.min(sparesOf(collection, aId), sparesOf(collection, bId));
+}

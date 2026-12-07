@@ -26,7 +26,7 @@ import { clamp01, easeIn, easeOut } from './motion';
 const MAX_TILT = 0.2;
 
 /** The pack's fonts, the title shrunk to fit if the set's name is long. */
-function packFonts(w: number, title: string): PackFonts {
+export function packFonts(w: number, title: string): PackFonts {
   const font = (size: number, weight: FontWeight) => skiaFont(weight, size);
   let titleFont = font(w * 0.105, 'bold');
   const titleW = titleFont.measureText(title).width;

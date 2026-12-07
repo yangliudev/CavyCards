@@ -1,8 +1,11 @@
 import {
   accrue,
+  areaBasics,
+  areaComfort,
   areaCount,
   areaOf,
-  catchZoomies,
+  basicOf,
+  catchPopcorn,
   comfortMultiplier,
   earningRate,
   earningsCapacity,
@@ -16,7 +19,7 @@ import {
   nextHerdChangeAt,
   nextArea,
   nextNeedAt,
-  NO_ZOOMIES,
+  NO_POPCORN,
   openAreas,
   openSpots,
   penComfort,
@@ -24,7 +27,7 @@ import {
   placeItem,
   readyToEvolve,
   settleHerd,
-  settleZoomies,
+  settlePopcorn,
   timeToEvolve,
   type HerdPig,
   type HerdRules,
@@ -38,11 +41,12 @@ const rules: HerdRules = {
   areas: { pigs: 3, spots: 2, openAt: [0, 2] },
   needIntervalMs: [100, 200],
   petsChance: 0.5,
-  happy: { perNeedMs: 1000, perZoomiesMs: 2000, maxMs: 3000, boost: 0.5 },
-  zoomies: { everyMs: [1000, 2000], lastsMs: 50 },
+  happy: { perNeedMs: 1000, perPopcornMs: 2000, maxMs: 3000, boost: 0.5 },
+  popcorn: { everyMs: [1000, 2000], lastsMs: 50 },
   earning: {
     perHour: { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 },
     comfort: { 1: 1, 2: 2, 3: 4, 4: 7, 5: 10 },
+    basicsBonus: 2,
     perComfort: 0.1,
     storeMs: 10 * HOUR,
   },
@@ -151,26 +155,26 @@ describe('meetNeed', () => {
   });
 });
 
-describe('zoomies', () => {
+describe('popcorn', () => {
   it('start when due and end when time is up', () => {
     const herd = [pig('a')];
-    const started = settleZoomies(NO_ZOOMIES, herd, rules, 0, rng);
+    const started = settlePopcorn(NO_POPCORN, herd, rules, 0, rng);
     expect(started.current).toEqual({ cardId: 'a', until: 50 });
-    expect(settleZoomies(started, herd, rules, 51, rng).current).toBeNull();
+    expect(settlePopcorn(started, herd, rules, 51, rng).current).toBeNull();
   });
 
   it('make a caught guinea pig happy', () => {
-    const zoomies = { current: { cardId: 'a', until: 50 }, nextAt: 2000 };
-    const caught = catchZoomies(zoomies, [pig('a'), pig('b')], 'a', rules, 10);
-    expect(caught?.zoomies.current).toBeNull();
+    const popcorn = { current: { cardId: 'a', until: 50 }, nextAt: 2000 };
+    const caught = catchPopcorn(popcorn, [pig('a'), pig('b')], 'a', rules, 10);
+    expect(caught?.popcorn.current).toBeNull();
     expect(caught?.herd[0].happyUntil).toBe(2010);
     expect(caught?.herd[1].happyUntil).toBe(0);
   });
 
   it('cannot be caught on the wrong guinea pig or too late', () => {
-    const zoomies = { current: { cardId: 'a', until: 50 }, nextAt: 2000 };
-    expect(catchZoomies(zoomies, [pig('a')], 'b', rules, 10)).toBeNull();
-    expect(catchZoomies(zoomies, [pig('a')], 'a', rules, 51)).toBeNull();
+    const popcorn = { current: { cardId: 'a', until: 50 }, nextAt: 2000 };
+    expect(catchPopcorn(popcorn, [pig('a')], 'b', rules, 10)).toBeNull();
+    expect(catchPopcorn(popcorn, [pig('a')], 'a', rules, 51)).toBeNull();
   });
 });
 
@@ -219,6 +223,45 @@ describe('the pen', () => {
   });
 });
 
+describe('pen basics', () => {
+  // One area of 6 spots, room for all four basics and two extras.
+  const roomy: HerdRules = { ...rules, areas: { pigs: 3, spots: 6, openAt: [0, 2] } };
+  const item = (id: string) => {
+    const card = set.cards.find((c) => c.id === id);
+    if (card?.kind !== 'item') throw new Error(`no item ${id}`);
+    return card;
+  };
+
+  it('knows which basic each item gives, and which are extras', () => {
+    expect(basicOf(item(HAY))).toBe('hay');
+    expect(basicOf(item('water-bottle'))).toBe('water');
+    expect(basicOf(item('carrots'))).toBe('food');
+    expect(basicOf(item('peaflakes'))).toBe('food');
+    expect(basicOf(item(HOUSE))).toBe('hideout');
+    expect(basicOf(item('willow-ball'))).toBeNull();
+    expect(basicOf(item('hammock'))).toBeNull();
+  });
+
+  it('lists the basics an area has, in order, each once', () => {
+    const pen = fitPen(['carrots', HAY, 'pellet-bowl', null, null, null, 'water-bottle'], roomy);
+    expect(areaBasics(pen, 0, set, roomy)).toEqual(['hay', 'food']);
+    expect(areaBasics(pen, 1, set, roomy)).toEqual(['water']);
+  });
+
+  it('multiplies an area’s comfort when it has every basic', () => {
+    const missingWater = fitPen([HAY, 'carrots', HOUSE, 'hammock'], roomy);
+    expect(areaComfort(missingWater, 0, set, roomy)).toBe(1 + 1 + 4 + 7);
+    const complete = fitPen([HAY, 'carrots', HOUSE, 'hammock', 'water-bottle'], roomy);
+    expect(areaComfort(complete, 0, set, roomy)).toBe((1 + 1 + 4 + 7 + 1) * 2);
+    expect(penComfort(complete, set, roomy)).toBe(28);
+  });
+
+  it('counts each area on its own', () => {
+    const split = fitPen([HAY, 'carrots', HOUSE, null, null, null, 'water-bottle'], roomy);
+    expect(penComfort(split, set, roomy)).toBe(1 + 1 + 4 + 1);
+  });
+});
+
 describe('earning and growing', () => {
   const bare = emptyPen(rules);
 
@@ -233,7 +276,7 @@ describe('earning and growing', () => {
     expect(earningsCapacity([pig(COMMON), pig(UNCOMMON)], [HAY, null, null, null], set, rules)).toBeCloseTo(33);
   });
 
-  it('accrues treats and growth for the time passed', () => {
+  it('accrues coins and growth for the time passed', () => {
     const { herd, earnings } = accrue([pig(COMMON)], { waiting: 0, at: 0 }, bare, set, rules, 2 * HOUR);
     expect(earnings).toEqual({ waiting: 2, at: 2 * HOUR });
     expect(herd[0].grown).toBe(2 * HOUR);
@@ -245,7 +288,7 @@ describe('earning and growing', () => {
     expect(herd[0].grown).toBe(2.5 * HOUR);
   });
 
-  it('stops piling up at the capacity, but never takes treats away', () => {
+  it('stops piling up at the capacity, but never takes coins away', () => {
     const full = accrue([pig(COMMON)], { waiting: 0, at: 0 }, bare, set, rules, 50 * HOUR);
     expect(full.earnings.waiting).toBe(10);
     const over = accrue([pig(COMMON)], { waiting: 15, at: 0 }, bare, set, rules, HOUR);
@@ -307,10 +350,10 @@ describe('next times', () => {
     expect(nextNeedAt([pig('a', 'pets')])).toBeNull();
   });
 
-  it('includes zoomies starting or ending', () => {
+  it('includes popcorn starting or ending', () => {
     const herd = [pig('a', null, { needAt: 300 })];
     expect(nextHerdChangeAt(herd, { current: null, nextAt: 100 })).toBe(100);
     expect(nextHerdChangeAt(herd, { current: { cardId: 'a', until: 50 }, nextAt: 100 })).toBe(50);
-    expect(nextHerdChangeAt([], NO_ZOOMIES)).toBeNull();
+    expect(nextHerdChangeAt([], NO_POPCORN)).toBeNull();
   });
 });

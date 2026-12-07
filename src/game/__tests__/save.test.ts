@@ -36,7 +36,7 @@ describe('loading a saved game', () => {
     };
     const state = load({ state: v4, version: 4 });
     expect(state.collection).toEqual(v4.collection);
-    expect(state.treats).toBe(12);
+    expect(state.coins).toBe(12);
     expect(state.herd).toEqual(v4.herd);
     expect(state.pen).toHaveLength(rules.herd.areas.openAt.length * rules.herd.areas.spots);
     expect(state.pen[0]).toBe('hay-pile');
@@ -58,11 +58,20 @@ describe('loading a saved game', () => {
   it('upgrades a version 3 save', () => {
     const state = load({ state: { collection: { biscuit: 1 }, treats: 4 }, version: 3 });
     expect(state.collection).toEqual({ biscuit: 1 });
-    expect(state.treats).toBe(4);
+    expect(state.coins).toBe(4);
+  });
+
+  it('upgrades a version 6 save, turning treats into coins and zoomies into popcorn', () => {
+    const { coins: _coins, popcorn, ...rest } = newGame(rules, 0);
+    const v6 = { ...rest, treats: 21, zoomies: { ...popcorn, nextAt: 99 } };
+    const state = load({ state: v6, version: 6 });
+    expect(state.coins).toBe(21);
+    expect(state.popcorn.nextAt).toBe(99);
+    expect(state).not.toHaveProperty('treats');
   });
 
   it('loads a current save as it is', () => {
-    const saved = { ...newGame(rules, 0), treats: 30 };
-    expect(load({ state: saved, version: SAVE_VERSION }).treats).toBe(30);
+    const saved = { ...newGame(rules, 0), coins: 30 };
+    expect(load({ state: saved, version: SAVE_VERSION }).coins).toBe(30);
   });
 });

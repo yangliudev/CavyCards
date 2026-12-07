@@ -18,6 +18,8 @@ export default function TabsLayout() {
       hidden={hidden}
       backgroundColor={COLORS.bar}
       indicatorColor={COLORS.indicator}
+      // Android's default ripple is blue, and it flashed across the bar when switching tabs quickly.
+      rippleColor={COLORS.indicator}
       iconColor={{ default: COLORS.idle, selected: COLORS.active }}
       labelVisibilityMode="labeled"
       labelStyle={{
@@ -30,7 +32,8 @@ export default function TabsLayout() {
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="herd">
         <NativeTabs.Trigger.Label>Herd</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="pawprint.fill" md="pets" />
+        {/* A guinea pig, drawn for the game: system icon sets only have paw prints, which say dog. */}
+        <NativeTabs.Trigger.Icon src={require('@/assets/images/tabIcons/guinea-pig.png')} renderingMode="template" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="binder">
         <NativeTabs.Trigger.Label>Binder</NativeTabs.Trigger.Label>

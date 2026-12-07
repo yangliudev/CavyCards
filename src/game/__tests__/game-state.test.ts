@@ -4,7 +4,7 @@ import {
   accrued,
   addToHerd,
   careFor,
-  catchZoomies,
+  catchPopcorn,
   claim,
   collect,
   decorate,
@@ -13,18 +13,20 @@ import {
   fromOldSave,
   fromVersion4Save,
   fromVersion5Save,
+  fromVersion6Save,
   newGame,
   openPack,
   removeFromHerd,
   settle,
   type GameState,
+  type SavedVersion6,
 } from '../game-state';
 import { herdRoom, type HerdPig } from '../herd';
 import { NO_GOALS, type GoalKind } from '../goals';
 import { seededRandom } from '../random';
 import { GAME_RULES, type GameRules } from '../rules';
 import { PLACEHOLDER_SET } from '../sets/placeholder-set';
-import { dayKey } from '../treats';
+import { dayKey } from '../coins';
 
 // A small set keeps these exact: the real set's cards are checked in set.test.ts. Its 12
 // guinea pigs open the pen's areas sooner than the real set's 80.
@@ -34,6 +36,12 @@ const rules: GameRules = {
   herd: { ...GAME_RULES.herd, areas: { ...GAME_RULES.herd.areas, openAt: [0, 8, 12] } },
 };
 const [biscuit, oreo] = rules.set.cards;
+
+/** A new game as version 6 saved it, before treats became coins and zoomies became popcorn. */
+function version6Game(gameRules: GameRules, now: number): SavedVersion6 {
+  const { coins, popcorn, ...rest } = newGame(gameRules, now);
+  return { ...rest, treats: coins, zoomies: popcorn };
+}
 
 describe('collection', () => {
   it('counts copies', () => {
@@ -68,7 +76,7 @@ describe('collection', () => {
 
 describe('openPack', () => {
   const rng = seededRandom(5);
-  const price = rules.treats.packPrice;
+  const price = rules.coins.packPrice;
   const noFreePacks = (state: GameState): GameState => ({ ...state, packTimer: { stored: 0, since: 0 } });
 
   function open(state: GameState, now = 0) {
@@ -83,19 +91,19 @@ describe('openPack', () => {
     expect(pack.cards).toHaveLength(5);
     expect(state.packsOpened).toBe(1);
     expect(state.packTimer.stored).toBe(rules.timer.maxStored - 1);
-    expect(state.treats).toBe(rules.treats.starting);
+    expect(state.coins).toBe(rules.coins.starting);
     const total = Object.values(state.collection).reduce((sum, n) => sum + n, 0);
     expect(total).toBe(5);
   });
 
-  it('buys a pack with treats when no free pack is ready', () => {
-    const { state, pack } = open({ ...noFreePacks(newGame(rules, 0)), treats: price + 3 });
-    expect(pack.paidWith).toBe('treats');
-    expect(state.treats).toBe(3);
+  it('buys a pack with coins when no free pack is ready', () => {
+    const { state, pack } = open({ ...noFreePacks(newGame(rules, 0)), coins: price + 3 });
+    expect(pack.paidWith).toBe('coins');
+    expect(state.coins).toBe(3);
   });
 
-  it('returns null when there is no free pack and too few treats', () => {
-    const broke = { ...noFreePacks(newGame(rules, 0)), treats: price - 1 };
+  it('returns null when there is no free pack and too few coins', () => {
+    const broke = { ...noFreePacks(newGame(rules, 0)), coins: price - 1 };
     expect(openPack(broke, rules, 0, rng)).toBeNull();
     expect(openPack(broke, rules, rules.timer.intervalMs, rng)?.pack.paidWith).toBe('free');
   });
@@ -133,7 +141,7 @@ describe('the herd', () => {
   const now = new Date(2026, 11, 4, 9).getTime();
   const goals = {
     day: dayKey(now),
-    kinds: ['feed', 'pet', 'zoomies', 'collect'] as GoalKind[],
+    kinds: ['feed', 'pet', 'popcorn', 'collect'] as GoalKind[],
     progress: {},
     claimed: [],
     bonusClaimed: false,
@@ -148,7 +156,7 @@ describe('the herd', () => {
   });
   const withHerd = (overrides: Partial<GameState> = {}): GameState => ({
     ...newGame(rules, now),
-    treats: 0,
+    coins: 0,
     goals,
     collection: { [biscuit.id]: 1, [oreo.id]: 1 },
     herd: [pig(biscuit.id, { need: 'pets' }), pig(oreo.id, { need: 'lettuce' })],
@@ -160,7 +168,7 @@ describe('the herd', () => {
     expect(result?.care).toEqual({ kind: 'met', need: 'lettuce' });
     expect(result?.state.herd[1]).toMatchObject({ need: null, happyUntil: now + rules.herd.happy.perNeedMs });
     expect(result?.state.goals.progress).toEqual({ feed: 1 });
-    expect(result?.state.treats).toBe(0);
+    expect(result?.state.coins).toBe(0);
   });
 
   it('changes nothing when offered the wrong thing', () => {
@@ -174,22 +182,22 @@ describe('the herd', () => {
     expect(careFor(withHerd({ herd: [pig(biscuit.id)] }), rules, biscuit.id, 'pets', now, rng)).toBeNull();
   });
 
-  it('makes a guinea pig happy for catching zoomies, only while they last', () => {
-    const zooming = withHerd({ zoomies: { current: { cardId: biscuit.id, until: now + 100 }, nextAt: now + 99_999 } });
-    const caught = catchZoomies(zooming, rules, biscuit.id, now, rng);
-    expect(caught?.state.zoomies.current).toBeNull();
-    expect(caught?.state.herd[0].happyUntil).toBe(now + rules.herd.happy.perZoomiesMs);
-    expect(caught?.state.goals.progress).toEqual({ zoomies: 1 });
-    expect(catchZoomies(zooming, rules, biscuit.id, now + 101, rng)).toBeNull();
+  it('makes a guinea pig happy for catching it popcorning, only while it lasts', () => {
+    const zooming = withHerd({ popcorn: { current: { cardId: biscuit.id, until: now + 100 }, nextAt: now + 99_999 } });
+    const caught = catchPopcorn(zooming, rules, biscuit.id, now, rng);
+    expect(caught?.state.popcorn.current).toBeNull();
+    expect(caught?.state.herd[0].happyUntil).toBe(now + rules.herd.happy.perPopcornMs);
+    expect(caught?.state.goals.progress).toEqual({ popcorn: 1 });
+    expect(catchPopcorn(zooming, rules, biscuit.id, now + 101, rng)).toBeNull();
   });
 
-  it('earns treats on its own, collected whole', () => {
+  it('earns coins on its own, collected whole', () => {
     const commons = rules.set.cards.filter((c) => c.kind === 'pig' && c.rarity === 1);
     const state = withHerd({ herd: commons.map((c) => pig(c.id)) });
     const perHour = rules.herd.earning.perHour[1] * commons.length;
     const collected = collect(state, rules, now + 6 * HOUR, rng);
-    expect(collected?.treats).toBe(Math.floor(6 * perHour));
-    expect(collected?.state.treats).toBe(collected?.treats);
+    expect(collected?.coins).toBe(Math.floor(6 * perHour));
+    expect(collected?.state.coins).toBe(collected?.coins);
     expect(collected?.state.earnings.waiting).toBeCloseTo(6 * perHour - Math.floor(6 * perHour));
     expect(collected?.state.goals.progress).toEqual({ collect: 1 });
     expect(collect(state, rules, now + 60_000, rng)).toBeNull();
@@ -279,15 +287,15 @@ describe('the herd', () => {
     expect(evolve(later, rules, biscuit.id, now, rng)).not.toBeNull();
   });
 
-  it('settles needs and goals, and zoomies only for the pen', () => {
+  it('settles needs and goals, and popcorn only for the pen', () => {
     const state = withHerd({
       herd: [pig(biscuit.id, { needAt: now + 1000 })],
-      zoomies: { current: null, nextAt: now + 500 },
+      popcorn: { current: null, nextAt: now + 500 },
     });
     expect(settle(state, rules, now, rng)).toBe(state);
     expect(settle(state, rules, now + 1000, rng).herd[0].need).not.toBeNull();
-    expect(settle(state, rules, now + 600, rng).zoomies).toBe(state.zoomies);
-    expect(settle(state, rules, now + 600, rng, true).zoomies.current?.cardId).toBe(biscuit.id);
+    expect(settle(state, rules, now + 600, rng).popcorn).toBe(state.popcorn);
+    expect(settle(state, rules, now + 600, rng, true).popcorn.current?.cardId).toBe(biscuit.id);
     expect(settle({ ...state, goals: NO_GOALS }, rules, now, rng).goals.day).toBe(dayKey(now));
   });
 });
@@ -295,16 +303,16 @@ describe('the herd', () => {
 describe('goals', () => {
   const now = new Date(2026, 11, 4, 9).getTime();
 
-  it('claims a finished goal for treats', () => {
+  it('claims a finished goal for coins', () => {
     const state: GameState = {
       ...newGame(rules, now),
       goals: { day: dayKey(now), kinds: ['open'], progress: { open: 2 }, claimed: [], bonusClaimed: false },
     };
     const claimed = claim(state, rules, 'open', now);
-    expect(claimed?.treats).toBe(rules.goals.reward);
-    expect(claimed?.state.treats).toBe(state.treats + rules.goals.reward);
+    expect(claimed?.coins).toBe(rules.goals.reward);
+    expect(claimed?.state.coins).toBe(state.coins + rules.goals.reward);
     expect(claim(claimed!.state, rules, 'open', now)).toBeNull();
-    expect(claim(claimed!.state, rules, 'bonus', now)?.treats).toBe(rules.goals.bonus);
+    expect(claim(claimed!.state, rules, 'bonus', now)?.coins).toBe(rules.goals.bonus);
   });
 });
 
@@ -357,13 +365,13 @@ describe('fromOldSave', () => {
   });
 
   it('starts fresh from an empty save', () => {
-    expect(fromOldSave({}, rules, 0)).toEqual(newGame(rules, 0));
+    expect(fromOldSave({}, rules, 0)).toEqual(version6Game(rules, 0));
   });
 });
 
 describe('fromVersion4Save', () => {
   it('gives a one-area pen spots for every area, keeping its items', () => {
-    const saved = { ...newGame(rules, 0), treats: 9, pen: ['hay-pile', null, null, null, null, 'carrots'] };
+    const saved = { ...version6Game(rules, 0), treats: 9, pen: ['hay-pile', null, null, null, null, 'carrots'] };
     const state = fromVersion4Save(saved, rules);
     expect(state.pen).toHaveLength(rules.herd.areas.openAt.length * rules.herd.areas.spots);
     expect(state.pen.slice(0, 6)).toEqual(saved.pen);
@@ -380,7 +388,7 @@ describe('fromVersion5Save', () => {
 
   it('drops the show, and moves renamed cards to their new ids', () => {
     const saved = {
-      ...newGame(real, now),
+      ...version6Game(real, now),
       collection: { oreo: 2, biscuit: 1, ghost: 3, 'hay-pile': 1 },
       herd: [pig('oreo'), pig('ghost'), pig('biscuit')],
       pen: ['hay-pile', 'ghost', null],
@@ -403,12 +411,50 @@ describe('fromVersion5Save', () => {
 
   it('keeps a herd to the room the real set gives it, first come first kept', () => {
     const ids = ['biscuit', 'cookie', 'clover', 'nutmeg', 'pepper', 'marble', 'waffles'];
-    const saved = { ...newGame(real, now), collection: Object.fromEntries(ids.map((id) => [id, 1])), herd: ids.map(pig) };
+    const saved = { ...version6Game(real, now), collection: Object.fromEntries(ids.map((id) => [id, 1])), herd: ids.map(pig) };
     expect(fromVersion5Save(saved, real).herd.map((p) => p.cardId)).toEqual(ids.slice(0, real.herd.areas.pigs));
   });
 
   it('stops zoomies for a guinea pig the set no longer has', () => {
-    const saved = { ...newGame(real, now), zoomies: { current: { cardId: 'ghost', until: now + 5 }, nextAt: now + 60 } };
+    const saved = { ...version6Game(real, now), zoomies: { current: { cardId: 'ghost', until: now + 5 }, nextAt: now + 60 } };
     expect(fromVersion5Save(saved, real).zoomies).toEqual({ current: null, nextAt: now + 60 });
+  });
+});
+
+describe('fromVersion6Save', () => {
+  const now = new Date(2026, 11, 7, 9).getTime();
+
+  it('turns treats into coins and zoomies into popcorn, goals included', () => {
+    const saved: SavedVersion6 = {
+      ...version6Game(rules, now),
+      collection: { [biscuit.id]: 1 },
+      herd: [{ cardId: biscuit.id, need: null, needAt: now + 60, happyUntil: 0, grown: 0 }],
+      treats: 23,
+      zoomies: { current: { cardId: biscuit.id, until: now + 5 }, nextAt: now + 60 },
+      goals: { day: dayKey(now), kinds: ['feed', 'zoomies'], progress: { zoomies: 1 }, claimed: ['zoomies'], bonusClaimed: false },
+    };
+    const state = fromVersion6Save(saved, rules);
+    expect(state.coins).toBe(23);
+    expect(state.popcorn).toEqual(saved.zoomies);
+    expect(state.goals).toEqual({ day: dayKey(now), kinds: ['feed', 'popcorn'], progress: { popcorn: 1 }, claimed: ['popcorn'], bonusClaimed: false });
+    expect(state).not.toHaveProperty('treats');
+    expect(state).not.toHaveProperty('zoomies');
+  });
+
+  it('trims a herd too big for its open areas, and stops popcorn for a guinea pig it trims', () => {
+    const { pigs, openAt } = rules.herd.areas;
+    // One more guinea pig than the first area holds, too few found to open the second.
+    const found = rules.set.cards.filter((c) => c.kind === 'pig').slice(0, pigs + 1);
+    expect(found.length).toBeLessThan(openAt[1]);
+    const last = found[pigs].id;
+    const saved: SavedVersion6 = {
+      ...version6Game(rules, now),
+      collection: Object.fromEntries(found.map((c) => [c.id, 1])),
+      herd: found.map((c): HerdPig => ({ cardId: c.id, need: null, needAt: now + 60, happyUntil: 0, grown: 0 })),
+      zoomies: { current: { cardId: last, until: now + 5 }, nextAt: now + 60 },
+    };
+    const state = fromVersion6Save(saved, rules);
+    expect(state.herd.map((p) => p.cardId)).toEqual(found.slice(0, pigs).map((c) => c.id));
+    expect(state.popcorn).toEqual({ current: null, nextAt: now + 60 });
   });
 });

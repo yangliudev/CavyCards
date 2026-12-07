@@ -37,17 +37,17 @@ function describeEvery(ms: number): string {
   return Number.isInteger(hours) ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : `${Math.round(ms / 60_000)} minutes`;
 }
 
-function describeEarning({ timer, treats, herd, goals }: GameRules): string[] {
-  const { perHour, comfort, perComfort, storeMs } = herd.earning;
+function describeEarning({ timer, coins, herd, goals }: GameRules): string[] {
+  const { perHour, comfort, perComfort, storeMs, basicsBonus } = herd.earning;
   const rates = RARITIES.map((r) => perHour[r]);
   const comforts = RARITIES.map((r) => comfort[r]);
   const grows = RARITIES.flatMap((r) => (herd.growMs[r] ? [herd.growMs[r]] : []));
   return [
     `You get a free pack every ${describeEvery(timer.intervalMs)}. Up to ${timer.maxStored} wait for you while you're away.`,
-    `Extra packs cost ${treats.packPrice} treats. Your herd earns them on its own: each guinea pig ${Math.min(...rates)} to ${Math.max(...rates)} treats an hour, more for rarer ones. They wait in the pen to be collected, up to ${describeEvery(storeMs)}' worth.`,
-    `Items in the pen add ${Math.min(...comforts)} to ${Math.max(...comforts)} comfort each, by rarity, and every point of comfort makes the herd earn ${Math.round(perComfort * 100)}% more.`,
+    `Extra packs cost ${coins.packPrice} coins. Your herd earns them on its own: each guinea pig ${Math.min(...rates)} to ${Math.max(...rates)} coins an hour, more for rarer ones. They wait in the pen to be collected, up to ${describeEvery(storeMs)}' worth.`,
+    `Items in the pen add ${Math.min(...comforts)} to ${Math.max(...comforts)} comfort each, by rarity, and every point of comfort makes the herd earn ${Math.round(perComfort * 100)}% more. An area with all four basics (hay, water, food and a hideout) gets ${basicsBonus} times the comfort from its items.`,
     `A guinea pig given what it wants is happy for ${describeEvery(herd.happy.perNeedMs)} more, and happy guinea pigs earn and grow ${Math.round(herd.happy.boost * 100)}% faster. After ${describeEvery(Math.min(...grows))} to ${describeEvery(Math.max(...grows))} in the herd, by rarity, a guinea pig can evolve into a rarer one like it.`,
-    `Daily goals pay ${goals.reward} treats each, and ${goals.bonus} more for finishing all ${goals.perDay}.`,
+    `Daily goals pay ${goals.reward} coins each, and ${goals.bonus} more for finishing all ${goals.perDay}.`,
   ];
 }
 
@@ -154,6 +154,12 @@ export function OddsScreen() {
           <Text style={styles.note}>
             A baby&apos;s rarity doesn&apos;t depend on its parents. Within that rarity, a card is likelier the more its
             hair type and coat pattern match the parents&apos;. The breeding screen shows the odds for each pair.
+          </Text>
+        </Section>
+
+        <Section title="Combining items">
+          <Text style={styles.body}>
+            {`${GAME_RULES.combine.copies} spare items of one rarity combine into an item one rarity up, each item of that rarity equally likely. Spares are copies beyond your first that aren't in the pen, so combining never uses your last copy or one you've placed. The combine screen on the Breed tab shows the odds.`}
           </Text>
         </Section>
 

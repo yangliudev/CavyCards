@@ -1,4 +1,4 @@
-import type { ItemCard, Rarity } from '@/features/cards/types';
+import type { ItemCard, ItemKind, Rarity } from '@/features/cards/types';
 
 import { itemIn, pigIn, pigsOf, type CardSet } from './card-set';
 import { copiesOf, type Collection } from './collection';
@@ -6,15 +6,17 @@ import { pickOne, type Rng } from './random';
 
 /*
  * The herd: the guinea pigs the player chooses to live in their pen. It's an
- * idle game. The herd earns treats on its own, more for rarer guinea pigs and
- * a comfier pen, and the treats wait in the pen to be collected. Guinea pigs
+ * idle game. The herd earns coins on its own, more for rarer guinea pigs and
+ * a comfier pen, and the coins wait in the pen to be collected. Guinea pigs
  * still ask for a veggie or pets now and then; giving them what they want is
  * optional, and makes them happy for a while, so they earn and grow faster.
  * A guinea pig that has grown enough can evolve into a rarer card.
  *
  * The pen is a row of areas, each with room for a few guinea pigs and items.
  * The first is open from the start; the rest open as the player finds more
- * different guinea pigs, so the herd grows with the collection.
+ * different guinea pigs, so the herd grows with the collection. An area that
+ * has the basics a real guinea pig needs (hay, water, food and a hideout)
+ * gets more comfort from its items.
  *
  * Everything is saved as plain data and worked out from timestamps when the
  * screen looks, so nothing has to run in the background.
@@ -47,7 +49,7 @@ export interface HerdPig {
 /** Item card ids in the pen's decoration spots, null for an empty spot. */
 export type Pen = readonly (string | null)[];
 
-/** Treats the herd has earned and not yet collected, worked out up to `at`. */
+/** Coins the herd has earned and not yet collected, worked out up to `at`. */
 export interface Earnings {
   waiting: number;
   at: number;
@@ -56,29 +58,31 @@ export interface Earnings {
 export interface HappyRules {
   /** Happy time for giving a guinea pig what it wants. */
   perNeedMs: number;
-  /** Happy time for catching it doing zoomies. */
-  perZoomiesMs: number;
+  /** Happy time for catching it popcorning. */
+  perPopcornMs: number;
   /** Happy time never reaches further ahead than this. */
   maxMs: number;
   /** A happy guinea pig earns and grows this share faster: 0.5 is half as fast again. */
   boost: number;
 }
 
-export interface ZoomiesRules {
-  /** Zoomies start again after a random time in this range. */
+export interface PopcornRules {
+  /** Someone popcorns again after a random time in this range. */
   everyMs: readonly [number, number];
-  /** How long a guinea pig zooms before it's too late to catch. */
+  /** How long a guinea pig popcorns before it's too late to catch. */
   lastsMs: number;
 }
 
 export interface EarningRules {
-  /** Treats an hour each guinea pig earns, by its rarity. */
+  /** Coins an hour each guinea pig earns, by its rarity. */
   perHour: Readonly<Record<Rarity, number>>;
   /** Comfort each item in the pen adds, by its rarity. */
   comfort: Readonly<Record<Rarity, number>>;
+  /** An area with every pen basic gets its items' comfort multiplied by this. */
+  basicsBonus: number;
   /** Each point of comfort adds this share to everything the herd earns. */
   perComfort: number;
-  /** Treats wait to be collected up to this long's worth of earnings, then stop piling up. */
+  /** Coins wait to be collected up to this long's worth of earnings, then stop piling up. */
   storeMs: number;
 }
 
@@ -101,7 +105,7 @@ export interface HerdRules {
   /** The chance a new need is pets rather than a veggie. */
   petsChance: number;
   happy: HappyRules;
-  zoomies: ZoomiesRules;
+  popcorn: PopcornRules;
   earning: EarningRules;
   /** Growth a guinea pig needs to evolve, by its rarity. Rarities left out can't evolve. */
   growMs: Readonly<Partial<Record<Rarity, number>>>;
@@ -239,31 +243,31 @@ export function nextNeedAt(herd: readonly HerdPig[]): number | null {
   return waits.length > 0 ? Math.min(...waits) : null;
 }
 
-export interface ZoomiesState {
-  /** The guinea pig zooming now, and until when it can be caught. */
+export interface PopcornState {
+  /** The guinea pig popcorning now, and until when it can be caught. */
   current: { cardId: string; until: number } | null;
-  /** When the next zoomies start. */
+  /** When the next one starts. */
   nextAt: number;
 }
 
-/** No zoomies yet; the first ones come soon after the herd forms. */
-export const NO_ZOOMIES: ZoomiesState = { current: null, nextAt: 0 };
+/** No popcorn yet; the first comes soon after the herd forms. */
+export const NO_POPCORN: PopcornState = { current: null, nextAt: 0 };
 
 /**
- * Starts zoomies when they're due (a random guinea pig, for `lastsMs`) and
- * ends them when time's up. A start time further ahead than the longest wait
+ * Starts popcorn when it's due (a random guinea pig hops about for
+ * `lastsMs`) and ends it when time's up. A start time further ahead than the longest wait
  * means the clock went back, so it restarts from now. Returns the same object
  * when nothing changed.
  */
-export function settleZoomies(
-  zoomies: ZoomiesState,
+export function settlePopcorn(
+  popcorn: PopcornState,
   herd: readonly HerdPig[],
   rules: HerdRules,
   now: number,
   rng: Rng,
-): ZoomiesState {
-  const { everyMs, lastsMs } = rules.zoomies;
-  let next = zoomies;
+): PopcornState {
+  const { everyMs, lastsMs } = rules.popcorn;
+  let next = popcorn;
   if (next.current && (now > next.current.until || next.current.until - now > lastsMs)) {
     next = { ...next, current: null };
   }
@@ -280,27 +284,27 @@ export function settleZoomies(
 }
 
 /**
- * Catches a zooming guinea pig: the zoomies end and it's happier. Returns
- * null if it isn't zooming now.
+ * Catches a popcorning guinea pig: it settles down, happier. Returns null if
+ * it isn't popcorning now.
  */
-export function catchZoomies(
-  zoomies: ZoomiesState,
+export function catchPopcorn(
+  popcorn: PopcornState,
   herd: readonly HerdPig[],
   cardId: string,
   rules: HerdRules,
   now: number,
-): { zoomies: ZoomiesState; herd: HerdPig[] } | null {
-  const current = zoomies.current;
+): { popcorn: PopcornState; herd: HerdPig[] } | null {
+  const current = popcorn.current;
   if (!current || current.cardId !== cardId || now > current.until) return null;
   return {
-    zoomies: { ...zoomies, current: null },
-    herd: herd.map((p) => (p.cardId === cardId ? cheer(p, rules.happy.perZoomiesMs, rules.happy, now) : p)),
+    popcorn: { ...popcorn, current: null },
+    herd: herd.map((p) => (p.cardId === cardId ? cheer(p, rules.happy.perPopcornMs, rules.happy, now) : p)),
   };
 }
 
-/** The next time the herd changes on its own: a need, zoomies starting or ending. Null if never. */
-export function nextHerdChangeAt(herd: readonly HerdPig[], zoomies: ZoomiesState): number | null {
-  const times = [nextNeedAt(herd), zoomies.current ? zoomies.current.until : herd.length > 0 ? zoomies.nextAt : null];
+/** The next time the herd changes on its own: a need, popcorn starting or ending. Null if never. */
+export function nextHerdChangeAt(herd: readonly HerdPig[], popcorn: PopcornState): number | null {
+  const times = [nextNeedAt(herd), popcorn.current ? popcorn.current.until : herd.length > 0 ? popcorn.nextAt : null];
   const set = times.filter((t): t is number => t !== null);
   return set.length > 0 ? Math.min(...set) : null;
 }
@@ -351,13 +355,62 @@ export function comfortOf(item: ItemCard, rules: HerdRules): number {
   return rules.earning.comfort[item.rarity];
 }
 
-/** The pen's comfort: what all its items add up to. */
+// ─── Pen basics ─────────────────────────────────────────────────────────────
+
+/** What a real guinea pig needs in its home. An area with all four is comfier. */
+export type PenBasic = 'hay' | 'water' | 'food' | 'hideout';
+
+export const PEN_BASICS: readonly PenBasic[] = ['hay', 'water', 'food', 'hideout'];
+
+/** The basic each kind of item gives its area. Items not listed are extras: toys, beds and the like. */
+const BASIC_OF: Readonly<Partial<Record<ItemKind, PenBasic>>> = {
+  hay: 'hay',
+  hayRack: 'hay',
+  bottle: 'water',
+  pellets: 'food',
+  carrots: 'food',
+  cucumber: 'food',
+  peaflakes: 'food',
+  dandelions: 'food',
+  herbs: 'food',
+  box: 'hideout',
+  hideyHouse: 'hideout',
+  tunnel: 'hideout',
+  castle: 'hideout',
+};
+
+/** The pen basic an item counts as, or null for an extra. */
+export function basicOf(item: ItemCard): PenBasic | null {
+  return BASIC_OF[item.item] ?? null;
+}
+
+/** The items in one area's spots, empty spots left out. */
+function itemsInArea(pen: Pen, area: number, set: CardSet, rules: HerdRules): ItemCard[] {
+  const first = area * rules.areas.spots;
+  return pen
+    .slice(first, first + rules.areas.spots)
+    .map((id) => (id ? itemIn(set, id) : undefined))
+    .filter((item): item is ItemCard => item !== undefined);
+}
+
+/** The basics an area has, in PEN_BASICS order. */
+export function areaBasics(pen: Pen, area: number, set: CardSet, rules: HerdRules): PenBasic[] {
+  const has = new Set(itemsInArea(pen, area, set, rules).map(basicOf));
+  return PEN_BASICS.filter((basic) => has.has(basic));
+}
+
+/** One area's comfort: what its items add, multiplied by `basicsBonus` if it has every basic. */
+export function areaComfort(pen: Pen, area: number, set: CardSet, rules: HerdRules): number {
+  let comfort = 0;
+  for (const item of itemsInArea(pen, area, set, rules)) comfort += comfortOf(item, rules);
+  const complete = areaBasics(pen, area, set, rules).length === PEN_BASICS.length;
+  return complete ? comfort * rules.earning.basicsBonus : comfort;
+}
+
+/** The pen's comfort: every area's added up. */
 export function penComfort(pen: Pen, set: CardSet, rules: HerdRules): number {
   let comfort = 0;
-  for (const id of pen) {
-    const item = id ? itemIn(set, id) : undefined;
-    if (item) comfort += comfortOf(item, rules);
-  }
+  for (let area = 0; area < areaCount(rules); area++) comfort += areaComfort(pen, area, set, rules);
   return comfort;
 }
 
@@ -368,20 +421,20 @@ export function comfortMultiplier(pen: Pen, set: CardSet, rules: HerdRules): num
 
 // ─── Earning and growing ────────────────────────────────────────────────────
 
-/** Treats an hour one guinea pig earns, before comfort and happiness. */
+/** Coins an hour one guinea pig earns, before comfort and happiness. */
 export function pigRate(cardId: string, set: CardSet, rules: HerdRules): number {
   const card = pigIn(set, cardId);
   return card ? rules.earning.perHour[card.rarity] : 0;
 }
 
-/** Treats an hour the herd earns right now, with comfort and whoever's happy. */
+/** Coins an hour the herd earns right now, with comfort and whoever's happy. */
 export function earningRate(herd: readonly HerdPig[], pen: Pen, set: CardSet, rules: HerdRules, now: number): number {
   let rate = 0;
   for (const pig of herd) rate += pigRate(pig.cardId, set, rules) * (isHappy(pig, now) ? 1 + rules.happy.boost : 1);
   return rate * comfortMultiplier(pen, set, rules);
 }
 
-/** The most treats that can wait to be collected: `storeMs` of earnings, not counting happiness. */
+/** The most coins that can wait to be collected: `storeMs` of earnings, not counting happiness. */
 export function earningsCapacity(herd: readonly HerdPig[], pen: Pen, set: CardSet, rules: HerdRules): number {
   let rate = 0;
   for (const pig of herd) rate += pigRate(pig.cardId, set, rules);

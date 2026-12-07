@@ -21,8 +21,17 @@ const MAX_TILT = 0.3;
 const MAX_CARD_WIDTH = 340;
 const FLIP_DELAY_MS = 450;
 const FLIP_MS = 700;
+/** A quicker turn, for reveals the player repeats many times in a row (breeding again, combining again). */
+const FAST_FLIP_DELAY_MS = 120;
+const FAST_FLIP_MS = 460;
+
 /** How long after mounting a `flipIn` card is face up. */
-export const FLIP_IN_MS = FLIP_DELAY_MS + FLIP_MS;
+export function flipInMs(fast = false): number {
+  return fast ? FAST_FLIP_DELAY_MS + FAST_FLIP_MS : FLIP_DELAY_MS + FLIP_MS;
+}
+
+/** How long after mounting a `flipIn` card is face up, at the usual pace. */
+export const FLIP_IN_MS = flipInMs();
 
 const clamp = (v: number, lo: number, hi: number) => {
   'worklet';
@@ -37,10 +46,12 @@ interface TiltingCardProps {
   isNew?: boolean;
   /** Start face down and turn over after a moment, for a reveal. */
   flipIn?: boolean;
+  /** Turn over sooner and faster. */
+  fast?: boolean;
 }
 
 /** One large card that tilts with the phone or a finger, so the foil catches the light. */
-export function TiltingCard({ card, width, height, isNew = false, flipIn = false }: TiltingCardProps) {
+export function TiltingCard({ card, width, height, isNew = false, flipIn = false, fast = false }: TiltingCardProps) {
   const cardW = Math.min(width * 0.8, MAX_CARD_WIDTH, (height - 24) / CARD_ASPECT);
   const cardH = cardW * CARD_ASPECT;
   const fonts = useCardFonts(cardW);
@@ -56,9 +67,11 @@ export function TiltingCard({ card, width, height, isNew = false, flipIn = false
 
   useEffect(() => {
     if (flipIn) {
-      turned.set(withDelay(FLIP_DELAY_MS, withTiming(1, { duration: FLIP_MS, easing: Easing.inOut(Easing.cubic) })));
+      const delay = fast ? FAST_FLIP_DELAY_MS : FLIP_DELAY_MS;
+      const duration = fast ? FAST_FLIP_MS : FLIP_MS;
+      turned.set(withDelay(delay, withTiming(1, { duration, easing: Easing.inOut(Easing.cubic) })));
     }
-  }, [flipIn, turned]);
+  }, [flipIn, fast, turned]);
 
   const tilt = useDerivedValue(() => {
     const device = deviceTilt.get();

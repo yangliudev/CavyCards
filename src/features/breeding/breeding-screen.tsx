@@ -1,7 +1,15 @@
 import { Canvas } from '@shopify/react-native-skia';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StatusBarBackdrop } from '@/components/status-bar-backdrop';
@@ -10,12 +18,15 @@ import { CardRow, rowsOf } from '@/features/cards/card-row';
 import { CardThumbnail } from '@/features/cards/card-thumbnail';
 import { formatPercent, rarityPips } from '@/features/cards/format';
 import type { PigCard } from '@/features/cards/types';
+import { feel } from '@/features/feel/haptics';
 import { Font } from '@/features/fonts/fonts';
 import { babyOdds, coveredBySpares, pigSpares } from '@/game/breeding';
 import { pigIn, pigsOf } from '@/game/card-set';
 import { copiesOf, sparesOf, type Collection } from '@/game/collection';
 import { GAME_RULES } from '@/game/rules';
 import { useGameStore } from '@/game/store';
+
+import { ItemCombining } from './combine-screen';
 
 const COLUMNS = 3;
 const GAP = 10;
@@ -25,6 +36,10 @@ const MAX_CARD_WIDTH = 160;
 const MAX_PARENT_WIDTH = 150;
 /** The likeliest babies are listed by name; the rest share one line. */
 const LISTED_BABIES = 5;
+/** The parents come together, then the baby's screen opens: short, since players breed again and again. */
+const MERGE_MS = 300;
+const BREED_MS = 560;
+const HEART = '♥︎';
 
 const BROWN = '#4a3128';
 const MUTED = '#8a6f5c';
@@ -37,11 +52,48 @@ function cardById(id: string): PigCard[] {
   return card ? [card] : [];
 }
 
+type Mode = 'pigs' | 'items';
+
 /**
- * Pick two parents from the guinea pigs you have spare copies of, see the odds of
- * each baby, and breed. The baby opens in its own screen.
+ * The Breed tab: what to do with duplicates. Guinea pigs breed in pairs;
+ * items combine into rarer items. A switch at the top picks which.
  */
 export function BreedingScreen() {
+  const [mode, setMode] = useState<Mode>('pigs');
+  const switcher = <ModeSwitch mode={mode} onChange={setMode} />;
+  return mode === 'pigs' ? <PigBreeding switcher={switcher} /> : <ItemCombining switcher={switcher} />;
+}
+
+/** Guinea pigs or items. */
+function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {
+  const option = (value: Mode, label: string) => (
+    <Pressable
+      key={value}
+      onPress={() => {
+        if (value === mode) return;
+        feel('tick');
+        onChange(value);
+      }}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: mode === value }}
+      style={[styles.switchOption, mode === value && styles.switchOn]}>
+      <Text style={[styles.switchText, mode === value && styles.switchTextOn]}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={styles.switch} accessibilityRole="tablist">
+      {option('pigs', 'Breed guinea pigs')}
+      {option('items', 'Combine items')}
+    </View>
+  );
+}
+
+/**
+ * Pick two parents from the guinea pigs you have spare copies of, see the odds of
+ * each baby, and breed. The parents come together with a heart, briefly, and
+ * the baby opens in its own screen, where the same pair can breed again.
+ */
+function PigBreeding({ switcher }: { switcher: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const collection = useGameStore((s) => s.collection);
@@ -62,6 +114,21 @@ export function BreedingScreen() {
   const fonts = useCardFonts(cardW);
   const parentFonts = useCardFonts(parentW);
 
+  // The breeding moment: the parents slide together and a heart pops.
+  const [breeding, setBreeding] = useState(false);
+  const merge = useSharedValue(0);
+  const pop = useSharedValue(0);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const shift = parentW * 0.38 + 18;
+  const leftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: merge.get() * shift }, { rotate: `${merge.get() * 7}deg` }, { scale: 1 - merge.get() * 0.06 }],
+  }));
+  const rightStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -merge.get() * shift }, { rotate: `${-merge.get() * 7}deg` }, { scale: 1 - merge.get() * 0.06 }],
+  }));
+  const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 + pop.get() * 1.8 }] }));
+
   const choose = (card: PigCard) => {
     if (sparesLeft(card.id) <= 0) {
       // Every spare of it is a parent already: tapping it again takes one back.
@@ -73,13 +140,41 @@ export function BreedingScreen() {
   };
 
   const onBreed = () => {
-    if (parents.length !== 2) return;
+    if (parents.length !== 2 || breeding) return;
     const pair = [parents[0].id, parents[1].id] as const;
-    const baby = breed(pair);
-    if (!baby) return;
-    // Keep the pair chosen for another go, as far as the spares left allow.
-    setPicked(coveredBySpares(useGameStore.getState().collection, pair));
-    router.push({ pathname: '/baby/[id]', params: { id: baby.card.id, new: baby.isNew ? '1' : '0' } });
+    setBreeding(true);
+    feel('tick');
+    merge.set(withTiming(1, { duration: MERGE_MS, easing: Easing.inOut(Easing.quad) }));
+    pop.set(
+      withDelay(
+        MERGE_MS - 60,
+        withSequence(withTiming(1, { duration: 150, easing: Easing.out(Easing.back(2)) }), withTiming(0.7, { duration: 120 })),
+      ),
+    );
+    // The breeding itself waits for the animation, so the parents don't
+    // vanish from their slots mid-way if these were their last spares.
+    timers.current.push(
+      setTimeout(() => {
+        const baby = breed(pair);
+        if (baby) {
+          feel('success');
+          // Keep the pair chosen for another go, as far as the spares left allow.
+          setPicked(coveredBySpares(useGameStore.getState().collection, pair));
+          router.push({
+            pathname: '/baby/[id]',
+            params: { id: baby.card.id, new: baby.isNew ? '1' : '0', a: pair[0], b: pair[1] },
+          });
+        }
+        // Back in place by the time the baby's screen is closed.
+        timers.current.push(
+          setTimeout(() => {
+            merge.set(0);
+            pop.set(0);
+            setBreeding(false);
+          }, 400),
+        );
+      }, BREED_MS),
+    );
   };
 
   const hint =
@@ -116,6 +211,7 @@ export function BreedingScreen() {
         ItemSeparatorComponent={RowGap}
         ListHeaderComponent={
           <View style={styles.header}>
+            {switcher}
             <Text style={styles.title}>Breeding</Text>
             <Text style={styles.lead}>
               Pair two guinea pigs you have spares of. The baby takes after its parents&apos; hair and coat. Each parent
@@ -123,24 +219,34 @@ export function BreedingScreen() {
             </Text>
 
             <View style={styles.parents}>
-              <ParentSlot
-                card={parents[0]}
-                width={parentW}
-                fonts={parentFonts}
-                onRemove={() => setPicked(parentIds.slice(1))}
-              />
-              {/* U+FE0E asks for the plain glyph, so Android doesn't swap in a red emoji. */}
-              <Text style={styles.heart}>{'♥︎'}</Text>
-              <ParentSlot
-                card={parents[1]}
-                width={parentW}
-                fonts={parentFonts}
-                onRemove={() => setPicked(parentIds.slice(0, 1))}
-              />
+              <Animated.View style={leftStyle}>
+                <ParentSlot
+                  card={parents[0]}
+                  width={parentW}
+                  fonts={parentFonts}
+                  onRemove={() => {
+                    if (!breeding) setPicked(parentIds.slice(1));
+                  }}
+                />
+              </Animated.View>
+              {/* U+FE0E asks for the plain glyph, so Android doesn't swap in a red emoji. Drawn over both parents. */}
+              <Animated.View style={[styles.heartWrap, heartStyle]}>
+                <Text style={styles.heart}>{HEART}</Text>
+              </Animated.View>
+              <Animated.View style={rightStyle}>
+                <ParentSlot
+                  card={parents[1]}
+                  width={parentW}
+                  fonts={parentFonts}
+                  onRemove={() => {
+                    if (!breeding) setPicked(parentIds.slice(0, 1));
+                  }}
+                />
+              </Animated.View>
             </View>
 
             {parents.length === 2 ? (
-              <BabyPanel a={parents[0]} b={parents[1]} collection={collection} onBreed={onBreed} />
+              <BabyPanel a={parents[0]} b={parents[1]} collection={collection} breeding={breeding} onBreed={onBreed} />
             ) : (
               <Text style={styles.hint}>{hint}</Text>
             )}
@@ -230,11 +336,13 @@ interface BabyPanelProps {
   a: PigCard;
   b: PigCard;
   collection: Collection;
+  /** The parents are coming together: the button waits. */
+  breeding: boolean;
   onBreed: () => void;
 }
 
 /** The odds for this pair, from the same function the breeding draw uses, and the Breed button. */
-function BabyPanel({ a, b, collection, onBreed }: BabyPanelProps) {
+function BabyPanel({ a, b, collection, breeding, onBreed }: BabyPanelProps) {
   const odds = babyOdds(GAME_RULES.set, GAME_RULES.breeding, a, b)
     .filter((o) => o.chance > 0)
     .sort((x, y) => y.chance - x.chance || x.card.number - y.card.number);
@@ -271,7 +379,8 @@ function BabyPanel({ a, b, collection, onBreed }: BabyPanelProps) {
         accessibilityRole="button"
         accessibilityHint={`Uses one spare ${a.name} and one spare ${b.name}`}
         onPress={onBreed}
-        style={({ pressed }) => [styles.breed, pressed && styles.breedPressed]}>
+        disabled={breeding}
+        style={({ pressed }) => [styles.breed, (pressed || breeding) && styles.breedPressed]}>
         <Text style={styles.breedText}>Breed</Text>
       </Pressable>
       <Pressable accessibilityRole="link" onPress={() => router.push('/odds')} hitSlop={8} style={styles.linkWrap}>
@@ -288,7 +397,18 @@ const styles = StyleSheet.create({
   title: { color: BROWN, fontSize: 28, fontFamily: Font.bold },
   lead: { color: MUTED, fontSize: 15, fontFamily: Font.regular, marginTop: -6 },
   parents: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 4 },
+  heartWrap: { zIndex: 10, elevation: 10 },
   heart: { color: PINK, fontSize: 22 },
+  switch: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: 999,
+    backgroundColor: '#f1e2d2',
+  },
+  switchOption: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 999 },
+  switchOn: { backgroundColor: 'white' },
+  switchText: { color: MUTED, fontSize: 14, fontFamily: Font.semibold },
+  switchTextOn: { color: BROWN, fontFamily: Font.bold },
   slot: {
     alignItems: 'center',
     justifyContent: 'center',
