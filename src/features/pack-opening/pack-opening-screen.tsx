@@ -1,6 +1,6 @@
 import { Canvas, Circle, Fill, Group, LinearGradient, RadialGradient, Rect, useClock, vec } from '@shopify/react-native-skia';
 import { router, usePreventRemove } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -36,6 +36,7 @@ import { useGameStore } from '@/game/store';
 import { usePackSupply } from '@/game/use-pack-supply';
 
 import { BURST_MS, BurstParticles, MAX_PARTICLES, NORMAL_PARTICLES } from './burst-particles';
+import { CoinSpend, type Point } from './coin-spend';
 import { FrameStats } from './frame-stats';
 import { computeLayout } from './layout';
 import { clamp, clamp01 } from './motion';
@@ -57,6 +58,10 @@ const FLIP_MS = 520;
 const MOVE_MS = 420;
 const SPREAD_MS = 650;
 const LOOK_MS = 260;
+/** Where the coin sits in the coins pill, from its left edge. */
+const PILL_COIN_X = 17;
+/** How long the coins and the price take to fly in and fade, with room to spare. */
+const SPEND_MS = 2000;
 /** All cards are in the tray at this step; one more step spreads them out. */
 const SPREAD_STEP = PACK_SIZE * 2;
 const LAST_STEP = SPREAD_STEP + 1;
@@ -70,9 +75,6 @@ const GLOW: Record<CardDef['finish'], string | null> = {
   holo: '#e9a8ff',
   fullArt: '#8fd8ff',
 };
-
-/** Special finishes wait face down (glowing) for a tap; plain cards flip on their own. */
-const needsTapFlags = (cards: CardDef[]) => cards.map((c) => (c.finish === 'plain' ? 0 : 1));
 
 /** NEW goes on the first copy of each card the player didn't own before this pack. */
 const isNewAt = (pack: OpenedPack, index: number) => {
@@ -113,8 +115,10 @@ function rumble() {
  * any coins going out. A pack holding a holo or full art (or a lucky pack)
  * shakes and glows before it opens.
  *
- * Revealing: tap the top card, or swipe it away (it follows the finger), to
- * turn the next one over. Tap any card already revealed, in the tray or in
+ * Revealing: each card waits face down (special finishes glowing) for a tap
+ * to turn it over, never turning on its own, so a tap meant to flip it can't
+ * land after it has flipped and send it away. Tap it again, or swipe it away
+ * (it follows the finger), for the next one. Tap any card already revealed, in the tray or in
  * the spread, to bring it up large and look at it; tap again to put it back.
  *
  * Everything is drawn in one Skia canvas. Animation state lives in shared
@@ -136,6 +140,10 @@ export function PackOpeningScreen() {
 
   // The pack on stage once it's torn open; null while it's still sealed.
   const [pack, setPack] = useState<OpenedPack | null>(null);
+  // Coins flying from the pill into a pack just paid for, from where the pill is.
+  const [spend, setSpend] = useState<{ key: number; from: Point } | null>(null);
+  const rootRef = useRef<ComponentRef<typeof View>>(null);
+  const pillRef = useRef<ComponentRef<typeof View>>(null);
   const cards = pack?.cards ?? NO_CARDS;
   const supply = usePackSupply();
   const coins = useGameStore((s) => s.coins);
@@ -165,7 +173,6 @@ export function PackOpeningScreen() {
   const burst = useSharedValue(0);
   const step = useSharedValue(0);
   const stepTarget = useSharedValue(0);
-  const needsTap = useSharedValue<number[]>([]);
   const canOpen = useSharedValue(false);
   const dragTilt = useSharedValue<Tilt>({ x: 0, y: 0 });
   const touch = useSharedValue<number>(Touch.None);
@@ -214,8 +221,8 @@ export function PackOpeningScreen() {
 
   const resetStage = () => {
     setPack(null);
+    setSpend(null);
     setLooking(-1);
-    needsTap.set([]);
     finishes.set([]);
     charge.set(0);
     chargeOn.set(false);
@@ -233,6 +240,20 @@ export function PackOpeningScreen() {
     phase.set(Phase.Sealed);
   };
 
+  // Starts the coins flying from the pill's coin, wherever the pill sits.
+  const showSpend = () => {
+    pillRef.current?.measureInWindow((px, py, _pw, ph) => {
+      rootRef.current?.measureInWindow((rx, ry) => {
+        setSpend({ key: Date.now(), from: { x: px - rx + PILL_COIN_X, y: py - ry + ph / 2 } });
+      });
+    });
+  };
+  useEffect(() => {
+    if (!spend) return;
+    const id = setTimeout(() => setSpend((s) => (s?.key === spend.key ? null : s)), SPEND_MS);
+    return () => clearTimeout(id);
+  }, [spend]);
+
   // Runs on the JS thread once the tear is committed. The cards stay face down
   // until they finish rising (over a second later), so their art has time to render.
   const spendPack = () => {
@@ -242,7 +263,7 @@ export function PackOpeningScreen() {
       return;
     }
     setPack(result);
-    needsTap.set(needsTapFlags(result.cards));
+    if (result.paidWith === 'coins') showSpend();
     finishes.set(result.cards.map((c) => c.finish));
     feel('tap');
     const glow = specialGlow(result);
@@ -260,9 +281,7 @@ export function PackOpeningScreen() {
     burst.set(withTiming(1, { duration: BURST_MS, easing: Easing.linear }));
     opened.set(
       withTiming(1, { duration: OPEN_MS, easing: Easing.linear }, (done) => {
-        if (!done) return;
-        phase.set(Phase.Revealing);
-        if (needsTap.get()[0] === 0) goTo(1, FLIP_MS);
+        if (done) phase.set(Phase.Revealing);
       }),
     );
   };
@@ -316,14 +335,6 @@ export function PackOpeningScreen() {
           withTiming(LAST_STEP, { duration: SPREAD_MS, easing: Easing.linear }, (finished) => {
             if (finished) phase.set(Phase.Done);
           }),
-        ),
-      );
-    } else if (needsTap.get()[next] === 0) {
-      stepTarget.set(s + 2);
-      step.set(
-        withSequence(
-          withTiming(s + 1, { duration: MOVE_MS, easing: Easing.linear }),
-          withTiming(s + 2, { duration: FLIP_MS, easing: Easing.linear }),
         ),
       );
     } else {
@@ -496,6 +507,7 @@ export function PackOpeningScreen() {
 
   return (
     <View
+      ref={rootRef}
       style={styles.root}
       onLayout={(e) => setMeasured({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       <GestureDetector gesture={pan}>
@@ -556,9 +568,21 @@ export function PackOpeningScreen() {
           </View>
         )}
         <View style={[styles.topSide, styles.topRight]}>
-          <CoinsPill />
+          <View ref={pillRef}>
+            <CoinsPill />
+          </View>
         </View>
       </View>
+
+      {spend && (
+        <CoinSpend
+          key={spend.key}
+          from={spend.from}
+          to={{ x: layout.stageX, y: tearY }}
+          labelY={layout.stageY - layout.packH / 2 - 26}
+          amount={price}
+        />
+      )}
 
       {pack?.lucky && uiPhase !== Phase.Sealed && looking < 0 && (
         <Animated.View entering={ZoomIn.springify()} style={[styles.lucky, { top: insets.top + 96 }]} pointerEvents="none">
@@ -627,7 +651,7 @@ export function PackOpeningScreen() {
             {uiPhase === Phase.Sealed
               ? 'Swipe across the top to tear it open, or tap'
               : uiPhase === Phase.Revealing
-                ? 'Tap or swipe the card away for the next one'
+                ? 'Tap to turn it over, then tap or swipe it away'
                 : ' '}
           </Text>
         )}

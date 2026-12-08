@@ -27,8 +27,8 @@ const HEART = '♥︎';
 export const NEED_ICON: Record<Need, string> = { ...VEGGIE_ICON, pets: HEART };
 /** One popcorn hop, up and down. */
 const POP_MS = 340;
-/** A popcorning guinea pig hops to a new spot this often: two hops each. */
-const DASH_MS = POP_MS * 2;
+/** A popcorning guinea pig zooms to a new spot this fast. */
+const DASH_MS = 320;
 
 /** Something for a guinea pig to show: a label floating up (if any), and a motion. */
 export interface PigReaction {
@@ -51,7 +51,7 @@ export interface PigMotion {
   walking: SharedValue<number>;
   /** Swings 0 to 1 and back, all the time. */
   waddle: SharedValue<number>;
-  /** 1 while popcorning: it hops about, twisting in the air. */
+  /** 1 while popcorning: it zooms about with a bigger waddle, and twists in the air as it hops. */
   popcorn: SharedValue<number>;
   /** Up off the ground, 0 to 1. */
   hop: SharedValue<number>;
@@ -169,7 +169,7 @@ export function PenPig({
     bubbleBob.set(withRepeat(withTiming(1, { duration: 700, easing: Easing.inOut(Easing.sin) }), -1, true));
   }, [waddle, bubbleBob]);
 
-  // Walk around: a stroll every few seconds, or hopping about while popcorning.
+  // Walk around: a stroll every few seconds, or zooming and hopping about while popcorning.
   useEffect(() => {
     popcorn.set(popcorning ? 1 : 0);
     let timer: ReturnType<typeof setTimeout>;
@@ -187,20 +187,28 @@ export function PenPig({
     };
     const somewhere = () => ({ tx: minX + Math.random() * (maxX - minX), ty: minY + Math.random() * (maxY - minY) });
     if (popcorning) {
-      // Hop, hop, hop: up and down on a loop, darting a little way and
-      // sometimes turning around in the air.
+      // The zoomies with popcorn: a few dashes from spot to spot at full
+      // speed, kicking up dust, then a hop or two straight up, sometimes
+      // turning around in the air, and off again.
       const up = withTiming(1, { duration: POP_MS / 2, easing: Easing.out(Easing.quad) });
       const down = withTiming(0, { duration: POP_MS / 2, easing: Easing.in(Easing.quad) });
-      hop.set(withRepeat(withSequence(up, down), -1));
-      const dash = () => {
-        const { tx, ty } = somewhere();
-        const nearX = x.get() + (tx - x.get()) * 0.45;
-        const nearY = y.get() + (ty - y.get()) * 0.45;
-        moveTo(nearX, nearY, DASH_MS, Easing.inOut(Easing.quad));
-        if (Math.random() < 0.35) facing.set(-facing.get());
-        timer = setTimeout(dash, DASH_MS);
+      const dashes = () => 2 + Math.floor(Math.random() * 2);
+      let dashesLeft = dashes();
+      const next = () => {
+        if (dashesLeft > 0) {
+          dashesLeft -= 1;
+          const { tx, ty } = somewhere();
+          moveTo(tx, ty, DASH_MS, Easing.linear);
+          timer = setTimeout(next, DASH_MS);
+          return;
+        }
+        const hops = Math.random() < 0.5 ? 1 : 2;
+        hop.set(withRepeat(withSequence(up, down), hops));
+        if (Math.random() < 0.5) facing.set(-facing.get());
+        dashesLeft = dashes();
+        timer = setTimeout(next, POP_MS * hops + 80);
       };
-      dash();
+      next();
       return () => {
         clearTimeout(timer);
         hop.set(withTiming(0, { duration: 120 }));
@@ -284,6 +292,11 @@ export function PenPig({
   const overlayStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }, { translateY: y.get() - hop.get() * pigH * 0.45 }],
   }));
+  // A puff of dust behind it as it zooms, on whichever side is behind.
+  const puffStyle = useAnimatedStyle(() => ({
+    opacity: popcorn.get() * walking.get() * (0.6 + waddle.get() * 0.4),
+    transform: [{ translateX: facing.get() > 0 ? -22 : pigW - 2 }, { scaleX: facing.get() }],
+  }));
   const bubbleStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -bubbleBob.get() * 4 }] }));
   const floatStyle = useAnimatedStyle(() => ({
     opacity: 1 - float.get() * float.get(),
@@ -316,6 +329,7 @@ export function PenPig({
       <Animated.View
         pointerEvents="none"
         style={[styles.pig, { width: pigW, height: pigH, zIndex: popcorning || reaction ? OVERLAY_Z + 1 : OVERLAY_Z }, overlayStyle]}>
+        <Animated.Text style={[styles.puff, { top: pigH * 0.35 }, puffStyle]}>💨</Animated.Text>
         <View style={[styles.meterTrack, { top: -10, left: pigW * 0.2, width: pigW * 0.6 }]}>
           <Animated.View style={[styles.meterFill, meterStyle]} />
         </View>
@@ -354,6 +368,7 @@ export function PenPig({
 
 const styles = StyleSheet.create({
   pig: { position: 'absolute', left: 0, top: 0 },
+  puff: { position: 'absolute', left: 0, fontSize: 20 },
   bubble: {
     position: 'absolute',
     width: BUBBLE_SIZE,

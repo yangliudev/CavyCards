@@ -12,7 +12,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CARD_ASPECT } from '@/features/cards/card-face';
-import { Coin, CoinAmount } from '@/features/coins/coin';
+import { CoinAmount } from '@/features/coins/coin';
 import { CoinsPill } from '@/features/coins/coins-pill';
 import { TestChip, TestRow, TestTools } from '@/features/dev/test-tools';
 import { feel } from '@/features/feel/haptics';
@@ -34,10 +34,12 @@ const PAGE = '#fdf3e7';
 const PACK_ASPECT = (CARD_ASPECT * 1.16) / 1.1;
 
 /**
- * The Packs tab: the set's pack, how many free packs are ready and how many
- * coins there are, and one button that says exactly which a pack will use.
+ * The Packs tab: the set's pack, how many free packs are ready or when the
+ * next one comes, and one button that says exactly which a pack will use.
  * Free packs always go first; a pack costs coins only when none is ready.
- * When neither is there, it says why and when the next one comes.
+ * When neither is there, it says how many more coins a pack needs. Each
+ * thing is said once: the coins are in the pill at the top, and the
+ * countdown is on the free packs line.
  *
  * Opening happens on its own screen (`/open-pack`), over the tabs, so the
  * player can't wander off mid-pack. This screen has no Skia canvas, only a
@@ -111,35 +113,24 @@ export function PacksHome() {
       </View>
 
       <View style={styles.panel}>
-        <View style={styles.supply}>
-          <View style={styles.supplyRow}>
-            <View style={styles.packIcons}>
-              {Array.from({ length: timer.maxStored }, (_, i) => (
-                <View key={i} style={[styles.packIcon, i < supply.ready && styles.packIconOn]} />
-              ))}
-            </View>
-            <Text style={styles.supplyLabel}>Free packs</Text>
-            <Text style={styles.supplyValue}>
-              {free ? (
-                `${supply.ready} ready`
-              ) : supply.nextPackAt !== null ? (
-                <>
-                  Next in <Countdown to={supply.nextPackAt} />
-                </>
-              ) : (
-                'None'
-              )}
-            </Text>
+        <View style={styles.supplyRow}>
+          <View style={styles.packIcons}>
+            {Array.from({ length: timer.maxStored }, (_, i) => (
+              <View key={i} style={[styles.packIcon, i < supply.ready && styles.packIconOn]} />
+            ))}
           </View>
-          <View style={styles.supplyRow}>
-            <View style={styles.packIcons}>
-              <Coin size={18} />
-            </View>
-            <Text style={styles.supplyLabel}>Coins</Text>
-            <Text style={styles.supplyValue}>
-              {coins} <Text style={styles.supplyNote}>· a pack costs {price}</Text>
-            </Text>
-          </View>
+          <Text style={styles.supplyLabel}>Free packs</Text>
+          <Text style={styles.supplyValue}>
+            {free ? (
+              `${supply.ready} ready`
+            ) : supply.nextPackAt !== null ? (
+              <>
+                Next in <Countdown to={supply.nextPackAt} />
+              </>
+            ) : (
+              'None'
+            )}
+          </Text>
         </View>
 
         {canOpen ? (
@@ -154,25 +145,14 @@ export function PacksHome() {
                 </View>
               )}
             </Pressable>
-            <Text style={styles.note}>
-              {free
-                ? 'Free packs are always used first. Your coins stay put.'
-                : `No free pack is ready, so this one costs ${price} coins. You'll have ${coins - price} left.`}
-            </Text>
+            {free && <Text style={styles.note}>Free packs are always used first, so your coins stay put.</Text>}
           </>
         ) : (
           <View style={styles.empty} accessibilityLiveRegion="polite">
             <Text style={styles.emptyTitle}>No packs to open right now</Text>
             <Text style={styles.emptyText}>
-              {supply.nextPackAt !== null ? (
-                <>
-                  Your next free pack comes in <Countdown to={supply.nextPackAt} />
-                </>
-              ) : (
-                'Your next free pack is on its way'
-              )}
-              , or collect {price - coins} more {price - coins === 1 ? 'coin' : 'coins'} to buy one. Your herd earns
-              coins on its own.
+              Wait for the next free pack, or collect {price - coins} more {price - coins === 1 ? 'coin' : 'coins'} from
+              your herd to buy one.
             </Text>
             <Pressable style={styles.secondary} onPress={() => router.navigate('/herd')} accessibilityRole="button">
               <Text style={styles.secondaryText}>Go to your herd</Text>
@@ -212,14 +192,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#efdfcd',
   },
-  supply: { gap: 8 },
   supplyRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   packIcons: { width: 40, flexDirection: 'row', gap: 4, alignItems: 'center' },
   packIcon: { width: 13, height: 18, borderRadius: 3, borderWidth: 1.5, borderColor: '#d8b994' },
   packIconOn: { backgroundColor: '#e8a07e', borderColor: ACCENT },
   supplyLabel: { flex: 1, color: BROWN, fontSize: 15, fontFamily: Font.semibold },
   supplyValue: { color: BROWN, fontSize: 15, fontFamily: Font.bold, fontVariant: ['tabular-nums'] },
-  supplyNote: { color: MUTED, fontSize: 13, fontFamily: Font.medium },
   button: { alignItems: 'center', backgroundColor: ACCENT, paddingVertical: 14, borderRadius: 999, marginTop: 4 },
   pressed: { opacity: 0.85 },
   buttonRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -227,7 +205,7 @@ const styles = StyleSheet.create({
   note: { color: MUTED, fontSize: 13, fontFamily: Font.regular, textAlign: 'center' },
   empty: { gap: 8, padding: 12, borderRadius: 14, backgroundColor: '#fbeee2', alignItems: 'center' },
   emptyTitle: { color: BROWN, fontSize: 16, fontFamily: Font.bold },
-  emptyText: { color: MUTED, fontSize: 14, fontFamily: Font.regular, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  emptyText: { color: MUTED, fontSize: 14, fontFamily: Font.regular, textAlign: 'center' },
   secondary: {
     paddingHorizontal: 18,
     paddingVertical: 10,
