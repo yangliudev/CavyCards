@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import '@/features/cards/skia-view-ids';
 import { useFontsReady } from '@/features/fonts/fonts';
 
 // The splash screen stays up until the app's fonts are loaded.
