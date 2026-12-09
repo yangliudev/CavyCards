@@ -8,12 +8,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { ItemCard, PigCard } from '@/features/cards/types';
-import { TestChip, TestRow, TestTools } from '@/features/dev/test-tools';
 import { feel } from '@/features/feel/haptics';
 import { Font } from '@/features/fonts/fonts';
 import { CoinsPill } from '@/features/coins/coins-pill';
 import { GoalsPill } from '@/features/goals/goals-pill';
-import { itemIn, pigIn, pigsOf } from '@/game/card-set';
+import { useGuide } from '@/features/guide/guide-store';
+import { TipCard } from '@/features/guide/tip-card';
+import { herdTip } from '@/features/guide/tips';
+import { itemIn, itemsOf, pigIn, pigsOf } from '@/game/card-set';
 import { copiesOf } from '@/game/collection';
 import {
   areaBasics,
@@ -81,6 +83,7 @@ export function HerdScreen() {
   const collection = useGameStore((s) => s.collection);
   const fullscreen = useHerdView((s) => s.fullscreen);
   const setFullscreen = useHerdView((s) => s.setFullscreen);
+  const seen = useGuide((s) => s.seen);
   const [now, setNow] = useState(Date.now);
   const { herd } = useHerdNow(now);
   const [pen, setPen] = useState<{ w: number; h: number } | null>(null);
@@ -111,6 +114,12 @@ export function HerdScreen() {
     const id = setInterval(settle, SETTLE_MS);
     return () => clearInterval(id);
   }, [settle]);
+
+  // The guide stops pointing here once the player has met their herd.
+  const hasHerd = herd.length > 0;
+  useEffect(() => {
+    if (hasHerd) useGuide.getState().mark('visitedHerd');
+  }, [hasHerd]);
 
   // Wake up exactly when the next need or popcorn is due.
   const nextChange = nextHerdChangeAt(herd, popcorn);
@@ -292,6 +301,13 @@ export function HerdScreen() {
   const readyName = nameOf(readyId);
   const someoneWants = herd.some((pig) => pig.need !== null);
   const ownsPigs = pigsOf(set).some((card) => copiesOf(collection, card.id) > 0);
+  const tip = herdTip({
+    seen,
+    herdSize: herd.length,
+    ownsItem: itemsOf(set).some((card) => copiesOf(collection, card.id) > 0),
+    itemsPlaced: spots.slice(0, spotsOpen).filter((id) => id !== null).length,
+    someoneReadyToEvolve: readyId !== null,
+  });
   // Areas where someone wants something, to mark their dots.
   const wanting = new Set(
     herd.flatMap((pig, index) => (pig.need !== null || pig.cardId === poppingId ? [areaOf(index, rules)] : [])),
@@ -356,6 +372,7 @@ export function HerdScreen() {
             </View>
           </View>
           <EarningsBar />
+          {tip && !decorating && <TipCard tip={tip} />}
         </>
       )}
 
@@ -538,19 +555,6 @@ export function HerdScreen() {
               </Pressable>
             )}
           </View>
-          <TestTools>
-            <TestRow>
-              <TestChip label="Needs now" onPress={() => useGameStore.getState().rushHerd()} />
-              <TestChip label="Popcorn now" onPress={() => useGameStore.getState().rushPopcorn()} />
-              <TestChip
-                label="+12 hours"
-                onPress={() => {
-                  useGameStore.getState().rushGrowth();
-                  setNow(Date.now());
-                }}
-              />
-            </TestRow>
-          </TestTools>
         </>
       )}
 

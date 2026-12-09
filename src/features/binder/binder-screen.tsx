@@ -9,6 +9,9 @@ import { CardRow, rowsOf } from '@/features/cards/card-row';
 import { CardThumbnail } from '@/features/cards/card-thumbnail';
 import type { CardDef } from '@/features/cards/types';
 import { Font } from '@/features/fonts/fonts';
+import { useGuide } from '@/features/guide/guide-store';
+import { TipCard } from '@/features/guide/tip-card';
+import { binderTip } from '@/features/guide/tips';
 import { pigSpares } from '@/game/breeding';
 import { filterCards, filterCount, NO_FILTER, type CardFilter } from '@/game/card-filter';
 import { copiesOf, progressInSet, type Collection } from '@/game/collection';
@@ -44,6 +47,8 @@ export function BinderScreen() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { owned, total } = progressInSet(collection, set);
   const spares = pigSpares(collection, set);
+  const seen = useGuide((s) => s.seen);
+  const tip = binderTip({ seen, cardsOwned: owned });
 
   const cardW = Math.min(MAX_CARD_WIDTH, (width - PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
   const fonts = useCardFonts(cardW);
@@ -74,6 +79,11 @@ export function BinderScreen() {
               {spares > 0 ? ` · ${spares} spare guinea ${spares === 1 ? 'pig' : 'pigs'} to breed` : ''}
             </Text>
             {owned === 0 && <Text style={styles.empty}>Open packs to start your collection.</Text>}
+            {tip && (
+              <View style={styles.tip}>
+                <TipCard tip={tip} />
+              </View>
+            )}
 
             <ShowSwitch filter={filter} onChange={setFilter} />
             <FilterBar
@@ -174,6 +184,7 @@ const styles = StyleSheet.create({
   track: { height: 8, borderRadius: 4, backgroundColor: '#efdfcd', overflow: 'hidden', marginTop: 6 },
   fill: { height: '100%', borderRadius: 4, backgroundColor: '#e8a07e' },
   count: { color: '#8a6f5c', fontSize: 13, fontFamily: Font.regular },
+  tip: { marginTop: 8 },
   empty: { fontFamily: Font.regular, color: '#b0967f', fontSize: 13, marginTop: 4 },
   summary: { color: '#c0603f', fontSize: 13, fontFamily: Font.medium },
   none: { alignItems: 'center', gap: 8, paddingVertical: 32, paddingHorizontal: 24 },

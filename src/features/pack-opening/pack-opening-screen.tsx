@@ -454,11 +454,6 @@ export function PackOpeningScreen() {
     resetStage();
   };
 
-  const resetSave = () => {
-    useGameStore.getState().resetSave();
-    resetStage();
-  };
-
   const toggle = (setter: (v: boolean) => void, value: boolean, onChange?: (v: boolean) => void) => () => {
     setter(!value);
     onChange?.(!value);
@@ -584,12 +579,6 @@ export function PackOpeningScreen() {
         />
       )}
 
-      {pack?.lucky && uiPhase !== Phase.Sealed && looking < 0 && (
-        <Animated.View entering={ZoomIn.springify()} style={[styles.lucky, { top: insets.top + 96 }]} pointerEvents="none">
-          <Text style={styles.luckyText}>✨ Lucky pack! ✨</Text>
-        </Animated.View>
-      )}
-
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 10 }]} pointerEvents="box-none">
         {lookedAt ? (
           <Animated.View entering={FadeIn.duration(200)} style={styles.lookInfo} pointerEvents="none">
@@ -599,7 +588,11 @@ export function PackOpeningScreen() {
           </Animated.View>
         ) : uiPhase === Phase.Done ? (
           <>
-            <Text style={styles.headline}>{newCardsLabel(pack?.newCardIds.length ?? 0)}</Text>
+            {/* A lucky pack says so in the headline: the spread fills the screen above, so there's no room for the banner. */}
+            <Text style={styles.headline}>
+              {pack?.lucky && <Text style={styles.luckyInline}>✨ Lucky pack! </Text>}
+              {newCardsLabel(pack?.newCardIds.length ?? 0)}
+            </Text>
             <Text style={styles.hint}>Tap a card to look closer</Text>
             {canOpenNow ? (
               <View style={styles.buttons}>
@@ -647,13 +640,24 @@ export function PackOpeningScreen() {
             </Text>
           </View>
         ) : (
-          <Text style={styles.hint}>
-            {uiPhase === Phase.Sealed
-              ? 'Swipe across the top to tear it open, or tap'
-              : uiPhase === Phase.Revealing
-                ? 'Tap to turn it over, then tap or swipe it away'
-                : ' '}
-          </Text>
+          <>
+            {/*
+             * In the bottom bar, which the layout keeps clear of cards: up top
+             * it sat over the tray of revealed cards and the spread.
+             */}
+            {pack?.lucky && uiPhase !== Phase.Sealed && (
+              <Animated.View entering={ZoomIn.springify()} style={styles.lucky} accessibilityLiveRegion="polite">
+                <Text style={styles.luckyText}>✨ Lucky pack! ✨</Text>
+              </Animated.View>
+            )}
+            <Text style={styles.hint}>
+              {uiPhase === Phase.Sealed
+                ? 'Swipe across the top to tear it open, or tap'
+                : uiPhase === Phase.Revealing
+                  ? 'Tap to turn it over, then tap or swipe it away'
+                  : ' '}
+            </Text>
+          </>
         )}
         <TestTools>
           <FrameStats tiltSource={tiltSource} />
@@ -666,11 +670,6 @@ export function PackOpeningScreen() {
               onPress={toggle(setMoreConfetti, moreConfetti, (v) => particleCount.set(v ? MAX_PARTICLES : NORMAL_PARTICLES))}
             />
             <TestChip label="Auto-sway" on={autoSwayOn} onPress={toggle(setAutoSwayOn, autoSwayOn, (v) => autoSway.set(v))} />
-          </TestRow>
-          <TestRow>
-            <TestChip label="Refill packs" onPress={() => useGameStore.getState().refillPacks()} />
-            <TestChip label="Add coins" onPress={() => useGameStore.getState().addCoins()} />
-            <TestChip label="Reset save" onPress={resetSave} />
           </TestRow>
         </TestTools>
       </View>
@@ -709,16 +708,15 @@ const styles = StyleSheet.create({
   paymentRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   paymentText: { color: '#5a3b2e', fontSize: 14, fontFamily: Font.bold },
   lucky: {
-    position: 'absolute',
-    alignSelf: 'center',
     paddingHorizontal: 18,
-    paddingVertical: 8,
+    paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: '#fff4cf',
     borderWidth: 2,
     borderColor: '#f2c94c',
   },
-  luckyText: { color: '#8a5a12', fontSize: 18, fontFamily: Font.bold },
+  luckyText: { color: '#8a5a12', fontSize: 17, fontFamily: Font.bold },
+  luckyInline: { color: '#b07a12' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', gap: 10 },
   // On a light panel, so its muted lines stay readable over the dimmed screen.
   lookInfo: {

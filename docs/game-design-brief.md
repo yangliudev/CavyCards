@@ -17,6 +17,7 @@ Handoff notes from the planning session on 2026-12-03/04. Covers what was decide
   - **Android only.**
 - Art: the user is happy with the current art for now and may revisit it later (2026-12-04). The temporary style board was removed.
 - **Play-test round (2026-12-07).** The user's play-test feedback is all addressed; section 4, "Play-test round", has the details. Treats are now **coins**, zoomies are now **popcorn**, packs open on their own locked screen, breeding has a short animation, spare items **combine** into rarer ones, and an area with all four **pen basics** earns double comfort. Decided without building: veggies stay free, there's no cap on copies of a card, and cosmetics wait for version 2.
+- **Release prep (2026-12-07).** A v1 readiness review found the game complete for v1 but not yet shippable. [v1-release-checklist.md](v1-release-checklist.md) keeps the review and what's left. Built the same day (section 4, "Release prep"): the app's own icons and splash, test tools hidden from store builds, the template leftovers removed, EAS production builds and updates, a first-run guide, reminders, Settings (with a hidden cheat menu), a crash screen and save backups. Sound effects were built too, then taken out (section 2). Left: the Play Console paperwork and testing on phones.
 
 ---
 
@@ -42,6 +43,8 @@ The loop is inspired by the genre that Pokémon TCG Pocket popularized: daily pa
 | Veggies | Free, always (Claude's call, 2026-12-07). Charging for them would punish caring for the guinea pigs, and care pays nothing back directly, so a bought veggie could never earn its cost. |
 | Copies of a card | No cap (2026-12-07). Spares are what breeding and combining use. |
 | Cosmetics | Version 2 (2026-12-07), maybe paid for with duplicate cards. Not built. |
+| Sound | None in version 1 (2026-12-07). Sound effects were built and then taken out as not needed; haptics carry the feel. |
+| Cheats | A hidden cheat menu in Settings, in every build including the store one (2026-12-07). Harmless while the game has nothing to buy. |
 
 ## 3. Proposals, not yet confirmed
 
@@ -97,7 +100,7 @@ The idea behind it (judging guinea pigs against breed standards, with "remark ca
 7. Daily goals
 8. An idle herd: choose who lives in the pen, decorate it with item cards, and evolve guinea pigs into rarer cards
 
-**Game logic built so far (2026-12-04).** It lives in `src/game/` as plain TypeScript functions with Jest tests (`npm test`). The Packs tab uses it: a pack uses a free pack if one is ready and otherwise spends its price in coins, and the button says which before it's pressed. The cards come from a real draw, cards the player didn't own get a NEW tag, and the tab shows free packs, coins and set progress. When the player has no free pack and can't afford one, it says how many more coins a pack needs, with a button to the herd. "Refill packs", "Add coins" and "Reset save" buttons are there for testing.
+**Game logic built so far (2026-12-04).** It lives in `src/game/` as plain TypeScript functions with Jest tests (`npm test`). The Packs tab uses it: a pack uses a free pack if one is ready and otherwise spends its price in coins, and the button says which before it's pressed. The cards come from a real draw, cards the player didn't own get a NEW tag, and the tab shows free packs, coins and set progress. When the player has no free pack and can't afford one, it says how many more coins a pack needs, with a button to the herd. "Refill packs", "Add coins" and "Reset save" buttons are there for testing, in development and preview builds only.
 
 - **Cards** (`src/features/cards/types.ts`, `card-set.ts`): a card is a guinea pig or an item. Breeding and the herd use only guinea pigs, and items decorate the pen; packs and the binder use both.
 - **Pack draw** (`draw-pack.ts`): each of the 5 card slots has its own rarity odds; then a card of that rarity, each equally likely, guinea pig or item. Rarities the set has no cards of drop out and the rest scale up.
@@ -180,7 +183,7 @@ All the numbers are in `src/game/rules.ts`. The set and the pen's areas are deci
 
 **Juicier pack opening (2026-12-04).** Chosen by the user to make opening feel bigger:
 - **Build-up:** when a pack holds a holo or full art, or is a lucky pack, it shakes harder and harder with a glow behind it (gold for lucky, otherwise the color of the best card's finish) and rumbling haptics, then bursts open. Plain packs open as before, so the build-up itself is a hint.
-- **Lucky packs** show a "✨ Lucky pack! ✨" banner.
+- **Lucky packs** show a "✨ Lucky pack! ✨" banner in the bottom bar while the cards are revealed, and "✨ Lucky pack!" in the headline over the final spread. It used to sit near the top, over the tray of revealed cards and the spread (moved 2026-12-07).
 - **Haptics** for tearing the pack and turning each card over.
 - **Code:** `src/features/pack-opening/`.
 
@@ -205,6 +208,16 @@ All the numbers are in `src/game/rules.ts`. The set and the pen's areas are deci
 - **Tab glitches.** Quick tab switching flashed half-drawn frames. The fixes: the Packs tab has no Skia canvas at all; the opening screen's canvas isn't opaque (on Android an opaque canvas is a SurfaceView, which lags behind screen changes); the herd stays mounted for 8 seconds after its tab is left, so flicking back doesn't rebuild the pen; and the tab bar's ripple is the app's beige, not Android's default blue.
 - **Code:** `src/game/coins.ts`, `src/game/combine.ts`, `src/features/coins/`, `src/features/pack-opening/packs-home.tsx` and `pack-opening-screen.tsx`, `src/features/breeding/combine-screen.tsx`, `src/features/herd/basics.ts`, `src/hooks/use-lingering.ts`, and the `/open-pack`, `/baby/[id]` and `/combined/[id]` routes.
 
+**Release prep (2026-12-07).** After a v1 readiness review ([v1-release-checklist.md](v1-release-checklist.md)), the user asked for the cleanup and for everything the review called worth adding before launch:
+- **Icons and splash:** drawn from the game's own art (Cookie in front of a gold card) by `npm run make-art`, which renders `PigArt` with Skia's CanvasKit build under Jest (`scripts/art/`). It writes the launcher icon, the adaptive icon's layers (the foreground inside Android's safe circle), a monochrome icon for themed icons, the splash image, the notification icon and the 512 px store icon (`docs/store/`). The app is named "Cavy Cards", and it's light-only (`userInterfaceStyle: light`), so system dialogs match its cream screens.
+- **Test tools:** the pack-opening screen's rendering aids (frame rate, cached art, all holo and so on), shown only in development and in `preview` builds (`EXPO_PUBLIC_TEST_TOOLS` in eas.json); a store build has none. Game cheats moved to Settings' hidden menu.
+- **Builds and updates:** eas.json has `preview` (an APK, with test tools) and `production` (an app bundle, version code raised by EAS) profiles, each on its own update channel. expo-updates is in the app, with the `fingerprint` runtime policy, so new sets can ship as updates. Its update checks send a random per-install ID to Expo's servers (section 7).
+- **First-run guide** (`src/features/guide/`): one short tip at a time, where it's useful. The Packs tab welcomes a new player, then points to the herd until they've been there, then asks about reminders once the free packs are used up, then mentions daily goals. The Herd tab explains how the herd earns, then suggests decorating when there's an item and the pen is bare, then explains evolving when someone is first ready. The Binder has one tip. Which tip shows is a tested pure function (`tips.ts`); "Got it" dismisses a tip for good, saved apart from the game.
+- **Reminders** (`src/game/reminders.ts`, tested; `src/features/reminders/`): local notifications when the next free pack is ready (or, with one waiting, when they're full) and when the herd's coins are full, found by searching `accrue` itself. None between 8 pm and 9 am: a reminder due then waits for 9. Off until the player says yes, and the game asks once. The schedule is redone whenever the free packs, herd, pen or earnings change, and as the app goes to the background; reminders that come due while the game is open aren't shown.
+- **Settings** (`/settings`, from a gear on the Packs tab): vibration and reminders switches, Show tips again, Pack odds, the privacy policy (`/privacy`, also in [privacy-policy.md](privacy-policy.md)), the version, and Start over, which asks twice. Settings are saved apart from the game, so starting over keeps them.
+- **Cheat menu** (`src/features/settings/cheats.ts`): seven quick taps on the version line in Settings show a Cheats section (tap counting in `secret-taps.ts`, tested): fill free packs, add 500 coins, the herd wants something now, popcorn within 20 seconds, and skip 12 hours. Every build has it, the store one included. It's hidden again when the app reopens. If the game ever sells anything, store builds must lose it.
+- **Safety:** a crash shows a "Try again" screen (`ErrorBoundary` in the root layout). Before a save is upgraded, or if it can't be read, the raw save is copied to `cavy-cards/game-backup-v<version>` (or `-unreadable`) first (`src/game/save-backup.ts`, tested); Start over copies it to `cavy-cards/game-backup-reset`. Nothing restores them yet.
+
 **Version 2:** accounts and trading on Supabase. Pack openings then happen on the server so players can't edit their save to get cards. With kids in scope, accounts and trading need care (section 7). Cosmetics for each guinea pig could come then too, maybe paid for with duplicate cards (asked 2026-12-07).
 
 **Later:** more sets, each with its own theme and pack art, shipped through EAS Update. A show mode could return as a design of its own (section 3).
@@ -221,7 +234,8 @@ To add (always with `npx expo install`, and check docs for SDK 58 first, as AGEN
 | Tilt input for holo effect | `expo-sensors` |
 | Ready-made holo card (Skia + Reanimated + Gesture Handler + expo-sensors) | `@0610studio/expo-holographic-card` (evaluate it, or use it as a reference) |
 | Game state / saving on the device | `zustand` + `expo-sqlite/kv-store` (chosen over `react-native-mmkv`: it's an Expo module, it's in Expo Go, and it has synchronous reads) |
-| Local reminders | `expo-notifications` |
+| Local reminders | `expo-notifications` (added 2026-12-07) |
+| Shipping new sets without a store release | `expo-updates` (added 2026-12-07) |
 | Backend (version 2) | Supabase: Postgres transactions for trades, TypeScript server functions for pack openings |
 
 Notes:
@@ -266,6 +280,7 @@ Decided 2026-12-04: the game is fully free (no ads, nothing to buy), kids are in
   - check any SDK added later is allowed in apps for children.
 
   Check the current policy when preparing the store listing.
+- **What leaves the phone (2026-12-07):** only expo-updates' update checks, which send the platform, the runtime version, the channel and a random per-install ID (`EAS-Client-ID`) to Expo's servers, along with the IP address any request shows. Reminders are local notifications. The privacy policy says this, and the Data safety form will most likely need "Device or other IDs" declared. To say "no data collected" instead, remove expo-updates and ship sets as store releases. [v1-release-checklist.md](v1-release-checklist.md) has the rest of the Play Console list.
 - **Version 2 (accounts and trading):** with children playing, this needs care: what data accounts collect, parental consent where the law requires it, and no free chat between players. Decide how before building it.
 - **Don't add later:** selling coins or packs would make packs paid loot boxes and bring back the rules above.
 
@@ -303,6 +318,8 @@ Answered on 2026-12-04: the first set's size and theme, kids (in scope), money (
 - Art direction: the user is happy with the current art for now and may revisit the palette, outlines and card frame later.
 - The placeholder numbers (odds, prices, earnings, growth times), after play-testing.
 - How accounts and trading in version 2 should work with kids in scope.
+- A third kind of card, such as food (asked 2026-12-07). Claude recommended against it for v1: a food card used up when fed clashes with free veggies and with cards being for collecting, and adding a kind of card later doesn't wipe saves. [v1-release-checklist.md](v1-release-checklist.md) has the reasoning.
+- Whether to keep expo-updates, which means declaring a random per-install ID in the Data safety form (section 7).
 
 ## 11. Working preferences (carried over from the user's other project)
 

@@ -5,16 +5,27 @@ import { create } from 'zustand';
 import { Font } from '@/features/fonts/fonts';
 
 /*
- * Testing aids (the frame-rate readout, buttons that refill packs or skip
- * waiting), tucked behind one "Test tools" toggle so the screens stay clean.
- * Showing them on one screen shows them on every screen until hidden. Not
- * saved: they start hidden each time the app opens. Remove before launch.
+ * Testing aids for the pack-opening screen (the frame-rate readout and
+ * rendering switches), tucked behind one "Test tools" toggle so the screen
+ * stays clean. Not saved: they start hidden each time the app opens. Game
+ * cheats (packs, coins, skipping time) are in Settings' hidden menu instead.
+ *
+ * Only in development and in builds made for testing (the `preview` profile
+ * in eas.json sets EXPO_PUBLIC_TEST_TOOLS). Store builds never show them.
  */
+
+/** Whether this build has the test tools. Fixed when the app is bundled. */
+export const TEST_TOOLS_AVAILABLE = __DEV__ || process.env.EXPO_PUBLIC_TEST_TOOLS === '1';
 
 const useTestTools = create<{ shown: boolean }>(() => ({ shown: false }));
 
-/** The toggle, and under it the tools while they're shown. */
+/** The toggle, and under it the tools while they're shown. Nothing at all in a store build. */
 export function TestTools({ children }: { children: ReactNode }) {
+  if (!TEST_TOOLS_AVAILABLE) return null;
+  return <TestToolsToggle>{children}</TestToolsToggle>;
+}
+
+function TestToolsToggle({ children }: { children: ReactNode }) {
   const shown = useTestTools((s) => s.shown);
   return (
     <View style={styles.root}>

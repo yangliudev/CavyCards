@@ -1,4 +1,5 @@
 import { router, useIsFocused } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -14,10 +15,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CARD_ASPECT } from '@/features/cards/card-face';
 import { CoinAmount } from '@/features/coins/coin';
 import { CoinsPill } from '@/features/coins/coins-pill';
-import { TestChip, TestRow, TestTools } from '@/features/dev/test-tools';
 import { feel } from '@/features/feel/haptics';
 import { Font } from '@/features/fonts/fonts';
 import { GoalsPill } from '@/features/goals/goals-pill';
+import { useGuide } from '@/features/guide/guide-store';
+import { TipBox, TipCard } from '@/features/guide/tip-card';
+import { packsTip } from '@/features/guide/tips';
+import { turnOnReminders } from '@/features/reminders/reminders';
+import { useSettings } from '@/features/settings/settings-store';
 import { Countdown } from '@/features/time/countdown';
 import { progressInSet } from '@/game/collection';
 import { GAME_RULES, PACK_SIZE } from '@/game/rules';
@@ -41,6 +46,9 @@ const PACK_ASPECT = (CARD_ASPECT * 1.16) / 1.1;
  * thing is said once: the coins are in the pill at the top, and the
  * countdown is on the free packs line.
  *
+ * The first-run guide's tips for this tab show under the set's name, and the
+ * gear beside it opens Settings.
+ *
  * Opening happens on its own screen (`/open-pack`), over the tabs, so the
  * player can't wander off mid-pack. This screen has no Skia canvas, only a
  * still picture of the pack, so it can stay mounted and switching tabs is
@@ -52,12 +60,17 @@ export function PacksHome() {
   const supply = usePackSupply();
   const coins = useGameStore((s) => s.coins);
   const collection = useGameStore((s) => s.collection);
+  const packsOpened = useGameStore((s) => s.packsOpened);
+  const herdSize = useGameStore((s) => s.herd.length);
+  const seen = useGuide((s) => s.seen);
+  const remindersAsked = useSettings((s) => s.remindersAsked);
   const { set, coins: coinRules, timer } = GAME_RULES;
   const progress = progressInSet(collection, set);
   const price = coinRules.packPrice;
   const free = supply.ready > 0;
   const affordable = coins >= price;
   const canOpen = free || affordable;
+  const tip = packsTip({ seen, packsOpened, herdSize, freePacksReady: supply.ready, remindersAsked });
 
   const [stage, setStage] = useState<{ w: number; h: number } | null>(null);
   const packW = stage ? Math.min(stage.w * 0.56, (stage.h * 0.9) / PACK_ASPECT, 240) : 0;
@@ -95,9 +108,32 @@ export function PacksHome() {
         </View>
       </View>
       {/* Its own line, so it isn't cut short as the pills grow. */}
-      <Text style={styles.sub} numberOfLines={1}>
-        {set.name} · {progress.owned} / {progress.total} collected
-      </Text>
+      <View style={styles.subRow}>
+        <Text style={styles.sub} numberOfLines={1}>
+          {set.name} · {progress.owned} / {progress.total} collected
+        </Text>
+        <Pressable
+          onPress={() => router.push('/settings')}
+          hitSlop={10}
+          style={styles.settings}
+          accessibilityRole="button"
+          accessibilityLabel="Settings">
+          <SymbolView name={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }} size={20} tintColor={MUTED} />
+        </Pressable>
+      </View>
+
+      {tip === 'reminders' ? (
+        <TipBox
+          title="Want a reminder?"
+          body="We can tell you when your next free pack is ready, or when your herd has coins to collect. You can change this in Settings."
+          buttons={[
+            { label: 'No thanks', onPress: () => useSettings.getState().change({ remindersAsked: true }) },
+            { label: 'Remind me', onPress: () => void turnOnReminders() },
+          ]}
+        />
+      ) : (
+        tip && <TipCard tip={tip} />
+      )}
 
       <View style={styles.stage} onLayout={(e) => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {image && (
@@ -164,14 +200,6 @@ export function PacksHome() {
           <Text style={styles.link}>Pack odds ›</Text>
         </Pressable>
       </View>
-
-      <TestTools>
-        <TestRow>
-          <TestChip label="Refill packs" onPress={() => useGameStore.getState().refillPacks()} />
-          <TestChip label="Add coins" onPress={() => useGameStore.getState().addCoins()} />
-          <TestChip label="Reset save" onPress={() => useGameStore.getState().resetSave()} />
-        </TestRow>
-      </TestTools>
     </View>
   );
 }
@@ -180,7 +208,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: PAGE, paddingHorizontal: 16, paddingBottom: 10, gap: 10 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   title: { color: BROWN, fontSize: 28, fontFamily: Font.bold },
-  sub: { color: MUTED, fontSize: 13, fontFamily: Font.medium },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sub: { flex: 1, color: MUTED, fontSize: 13, fontFamily: Font.medium },
+  settings: { padding: 2 },
   pills: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   packOff: { opacity: 0.45 },

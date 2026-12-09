@@ -1,12 +1,14 @@
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { ErrorScreen } from '@/components/error-screen';
 import '@/features/cards/skia-view-ids';
 import { useFontsReady } from '@/features/fonts/fonts';
+import { useReminders } from '@/features/reminders/reminders';
 
 // The splash screen stays up until the app's fonts are loaded.
 SplashScreen.preventAutoHideAsync();
@@ -18,8 +20,14 @@ export const unstable_settings = {
 
 const BACKGROUND = '#fdf3e7';
 
+/** A crash anywhere below shows a friendly screen with Try again, not a blank one. */
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return <ErrorScreen {...props} />;
+}
+
 export default function RootLayout() {
   const fontsReady = useFontsReady();
+  useReminders();
   useEffect(() => {
     if (fontsReady) SplashScreen.hideAsync();
   }, [fontsReady]);
@@ -41,6 +49,8 @@ export default function RootLayout() {
         <Stack.Screen name="evolved/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="choose-herd" options={{ presentation: 'modal' }} />
         <Stack.Screen name="decorate/[spot]" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="privacy" options={{ presentation: 'modal' }} />
       </Stack>
     </GestureHandlerRootView>
   );

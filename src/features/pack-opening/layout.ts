@@ -32,7 +32,7 @@ export interface PackLayout {
 
 /** Space reserved above the tray for the stats pill. */
 const TOP_BAR = 48;
-/** Space reserved at the bottom for the hint, the test toggles and the save buttons. */
+/** Space reserved at the bottom for the hint (with the lucky pack banner while revealing), the test toggles and the buttons. */
 const BOTTOM_BAR = 168;
 /** Space reserved at the bottom for a looked-at card's details panel and the test toggles. */
 const LOOK_INFO = 228;

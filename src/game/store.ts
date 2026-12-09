@@ -31,6 +31,7 @@ import type { Rarity } from '@/features/cards/types';
 import type { GoalKind } from './goals';
 import type { Need } from './herd';
 import { GAME_RULES } from './rules';
+import { backUpIfChanging } from './save-backup';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -59,26 +60,40 @@ interface GameStore extends GameState {
   combineItems: (rarity: Rarity) => Combined | null;
   /** Brings needs and goals up to now; with `pen`, popcorn too. */
   settle: (pen?: boolean) => void;
-  /** Testing aid: fills the free-pack timer. */
+  /** Cheat (Settings): fills the free-pack timer. */
   refillPacks: () => void;
-  /** Testing aid: adds 50 coins. */
-  addCoins: () => void;
-  /** Testing aid: every content guinea pig wants something now. */
+  /** Cheat (Settings): adds coins. */
+  addCoins: (amount: number) => void;
+  /** Cheat (Settings): every content guinea pig wants something now. */
   rushHerd: () => void;
-  /** Testing aid: someone popcorns now. */
-  rushPopcorn: () => void;
-  /** Testing aid: the herd earns and grows 12 hours' worth. */
+  /** Cheat (Settings): someone popcorns in `inMs`, if the herd is on screen then. */
+  rushPopcorn: (inMs: number) => void;
+  /** Cheat (Settings): the herd earns and grows 12 hours' worth. */
   rushGrowth: () => void;
-  /** Testing aid: starts over with an empty collection. */
+  /** Starts over with an empty collection (Settings). */
   resetSave: () => void;
 }
 
+const SAVE_KEY = 'cavy-cards/game';
+
 /**
  * The SQLite key-value store through its synchronous methods: the saved game
- * then loads while the store is created, before anything renders.
+ * then loads while the store is created, before anything renders. A save
+ * about to be upgraded, or one that can't be read, is copied aside first
+ * (src/game/save-backup.ts).
  */
 const deviceStorage: StateStorage = {
-  getItem: (key) => Storage.getItemSync(key),
+  getItem: (key) => {
+    const raw = Storage.getItemSync(key);
+    if (key === SAVE_KEY) {
+      try {
+        backUpIfChanging(raw, key, SAVE_VERSION, (backup, value) => Storage.setItemSync(backup, value));
+      } catch (error) {
+        console.warn('The saved game could not be backed up before loading.', error);
+      }
+    }
+    return raw;
+  },
   setItem: (key, value) => Storage.setItemSync(key, value),
   removeItem: (key) => {
     Storage.removeItemSync(key);
@@ -118,25 +133,28 @@ export const useGameStore = create<GameStore>()(
           if (next !== state) set({ herd: next.herd, popcorn: next.popcorn, goals: next.goals });
         },
         refillPacks: () => set({ packTimer: { stored: GAME_RULES.timer.maxStored, since: Date.now() } }),
-        addCoins: () => set((s) => ({ coins: s.coins + 50 })),
+        addCoins: (amount) => set((s) => ({ coins: s.coins + amount })),
         rushHerd: () => {
           const now = Date.now();
           set((s) => ({ herd: s.herd.map((pig) => (pig.need ? pig : { ...pig, needAt: now })) }));
           get().settle(true);
         },
-        rushPopcorn: () => {
-          set({ popcorn: { current: null, nextAt: Date.now() } });
-          get().settle(true);
-        },
+        // The herd screen starts it on its next check after then.
+        rushPopcorn: (inMs) => set({ popcorn: { current: null, nextAt: Date.now() + inMs } }),
         rushGrowth: () => {
           const next = fastForward(get(), GAME_RULES, 12 * HOUR, Date.now());
           set({ herd: next.herd, earnings: next.earnings });
         },
-        resetSave: () => set(newGame(GAME_RULES, Date.now())),
+        resetSave: () => {
+          // Starting over is asked twice, but keep the old save aside anyway.
+          const raw = Storage.getItemSync(SAVE_KEY);
+          if (raw !== null) Storage.setItemSync(`${SAVE_KEY}-backup-reset`, raw);
+          set(newGame(GAME_RULES, Date.now()));
+        },
       };
     },
     {
-      name: 'cavy-cards/game',
+      name: SAVE_KEY,
       version: SAVE_VERSION,
       storage: createJSONStorage(() => deviceStorage),
       migrate: (saved, version) => migrateSave(saved, version, GAME_RULES, Date.now()),

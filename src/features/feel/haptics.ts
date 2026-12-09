@@ -1,6 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
+import { useSettings } from '@/features/settings/settings-store';
+
 /**
  * Haptics by meaning, so screens say what happened rather than which motor
  * pattern to play.
@@ -38,9 +40,9 @@ function playIos(kind: Feel): Promise<void> {
   }
 }
 
-/** Plays a haptic. Never throws: a device without haptics simply feels nothing. */
+/** Plays a haptic, unless vibration is off in settings. Never throws: a device without haptics simply feels nothing. */
 export function feel(kind: Feel): void {
-  if (Platform.OS === 'web') return;
+  if (Platform.OS === 'web' || !useSettings.getState().haptics) return;
   const played = Platform.OS === 'android' ? Haptics.performAndroidHapticsAsync(ANDROID[kind]) : playIos(kind);
   played.catch(() => {});
 }
